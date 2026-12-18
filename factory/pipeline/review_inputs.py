@@ -4,7 +4,7 @@ from pathlib import Path
 from pipeline import agents, model_selection, reviews, skill_versions
 
 
-def configuration(project: Path, phase: str, agent_ids) -> dict:
+def configuration(project: Path, phase: str, agent_ids, *, context_budget: int) -> dict:
     from pipeline.pi import ROLE
     selection = model_selection.load_project(project) or model_selection.normalize_selection({}, role_defaults=ROLE)
     contracts = {}
@@ -18,7 +18,8 @@ def configuration(project: Path, phase: str, agent_ids) -> dict:
             'route': model_selection.resolve_route(selection, phase, name, role),
         }
     policy_path = Path(__file__).resolve().parents[2] / '.agents/references/definition-of-done.md'
-    return {'protocol': 2, 'agents': contracts,
+    return {'protocol': 3, 'agents': contracts,
+            'context_budget': context_budget,
             'skills': skill_versions.pin_project(project),
             'review_policy': reviews.project_policy(project),
             'definition_of_done': policy_path.read_text() if policy_path.is_file() else ''}

@@ -19,7 +19,7 @@ from pipeline.files import evidence_dir, source_files as _project_files
 from pipeline.kb import Graph
 from pipeline.pi import (CONFIG, FACTORY_SKILLS, GLOBAL_KB, ROLE, SKILLS, err,
                          log, ok, run_pi, warn)
-from pipeline.source_context import GATHER_BUDGET, SOURCE_EXTS, gather
+from pipeline.source_context import GATHER_BUDGET, gather
 
 WORKER_THINKING = "off"
 CONSULTANT_THINKING = "off"
@@ -1107,7 +1107,7 @@ Test evidence:
 Source:
 {source}
 
-Context manifest (included and omitted paths):
+Context manifest (included and omitted paths or character ranges):
 {manifest}
 
 Return exactly one JSON object and no surrounding prose:
@@ -1137,7 +1137,8 @@ def _review_configuration(proj: Path) -> str:
     proxy_path = skill_versions.resolve_paths(proj, (FACTORY_SKILLS / 'human-proxy',))[0]
     value = {
         **review_inputs.configuration(proj, 'review',
-            (*REVIEWERS, 'consultant', 'worker', review_disputes.AGENT)),
+            (*REVIEWERS, 'consultant', 'worker', review_disputes.AGENT),
+            context_budget=GATHER_BUDGET),
         "proxy_skill": (proxy_path / 'SKILL.md').read_text(),
         "review_prompt": REVIEW_PROMPT,
         "repair_prompt": REVIEW_REPAIR_PROMPT,
@@ -1304,10 +1305,12 @@ def _review_context(proj: Path, agent_id: str, *, expanded: bool = False) -> tup
     else:
         omitted.append("regression_0.log")
     budget = GATHER_BUDGET * (2 if expanded else 1)
-    source_context = gather(proj, budget=budget)
+    source_manifest = {}
+    source_context = gather(proj, budget=budget, exclude={"spec.md", "issues.md"}, manifest=source_manifest)
     if expanded:
-        ordinary_source = gather(proj, budget=GATHER_BUDGET)
-        if len(source_context) <= len(ordinary_source):
+        ordinary_manifest = {}
+        gather(proj, budget=GATHER_BUDGET, exclude={"spec.md", "issues.md"}, manifest=ordinary_manifest)
+        if source_manifest == ordinary_manifest:
             raise ReviewContextError(
                 "No additional source context is available for the reviewer retry")
         evidence_path = proj / ".siesta" / "review-evidence.txt"
@@ -1317,12 +1320,8 @@ def _review_context(proj: Path, agent_id: str, *, expanded: bool = False) -> tup
         evidence_parts.append("--- .siesta/review-evidence.txt (expanded source context) ---\n"
                               + source_context)
         included.append(".siesta/review-evidence.txt")
-    source_paths = sorted(set(re.findall(r"--- File: (.*?) ---", source_context)))
-    all_source_paths = sorted(
-        path.relative_to(proj).as_posix() for path in _project_files(proj)
-        if path.suffix.lstrip(".") in SOURCE_EXTS)
-    included.extend(source_paths)
-    omitted.extend(path for path in all_source_paths if path not in source_paths)
+    included.extend(source_manifest['included'])
+    omitted.extend(path for path in source_manifest['omitted'] if path not in included)
     if agent_id == review_disputes.AGENT:
         if (proj / 'kb/graph.json').is_file():
             contracts.append(_approval_context(proj, Graph(proj / 'kb/graph.json'),

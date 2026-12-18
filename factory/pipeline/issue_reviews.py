@@ -7,8 +7,8 @@ import re
 from pathlib import Path
 
 from pipeline import agents, repository, review_disputes, review_inputs, reviews, text
-from pipeline.files import evidence_dir, source_files
-from pipeline.source_context import GATHER_BUDGET, SOURCE_EXTS, gather
+from pipeline.files import evidence_dir, visible_paths
+from pipeline.source_context import GATHER_BUDGET, gather
 
 
 class ReviewContextError(RuntimeError):
@@ -41,7 +41,7 @@ Regression evidence:
 Current source and tests:
 {source}
 
-Context manifest (included and omitted paths):
+Context manifest (included and omitted paths or character ranges):
 {manifest}
 
 Return exactly one JSON object and no surrounding prose:
@@ -55,7 +55,8 @@ no findings when the included evidence cannot support a reliable decision."""
 def _issue_review_configuration(proj: Path, number: int, issue: str,
                                 reviewers: tuple[str, ...]) -> str:
     value = {
-        **review_inputs.configuration(proj, 'issue_review', (*reviewers, 'worker', review_disputes.AGENT)),
+        **review_inputs.configuration(proj, 'issue_review', (*reviewers, 'worker', review_disputes.AGENT),
+                                      context_budget=GATHER_BUDGET),
         "issue": repository.issue_digest(issue),
         "number": number,
         "reviewers": reviewers,
@@ -78,6 +79,27 @@ def _issue_review_version(proj: Path, number: int, issue: str, base_head: str,
         "configuration": configuration,
     }
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def _review_diff(proj: Path, base_head: str) -> tuple[str, bool]:
+    """Exclude private paths and old/new symlinks, retaining product deletions."""
+    entries = repository.checked_git(
+        proj, 'diff', '--raw', '--no-renames', '--no-ext-diff', '--no-textconv',
+        '--no-color', '-z', base_head).decode().split('\0')
+    changed, candidates = [], []
+    for index in range(0, len(entries) - 1, 2):
+        fields, name = entries[index].split(), entries[index + 1]
+        if len(fields) != 5 or not fields[0].startswith(':') or not name:
+            raise ReviewContextError('Cannot read changed-file metadata for independent review')
+        changed.append(name)
+        if fields[0][1:] != '120000' and fields[1] != '120000' and name != 'issues.md':
+            candidates.append(name)
+    paths = visible_paths(proj, candidates)
+    diff = repository.checked_git(
+        proj, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
+        '--unified=3', base_head, '--', *(':(literal)' + name for name in paths)
+    ).decode(errors='replace') if paths else ''
+    return diff, bool(set(changed) - set(paths))
 
 
 def _issue_review_context(proj: Path, number: int, issue: str, base_head: str,
@@ -134,20 +156,26 @@ def _issue_review_context(proj: Path, number: int, issue: str, base_head: str,
     else:
         omitted.append(log_path.name)
 
-    diff = repository.checked_git(
-        proj, "diff", "--no-ext-diff", "--no-color", "--unified=3", base_head,
-        "--", ".", ":(exclude)kb", ":(exclude).siesta").decode(errors="replace")
-    if diff:
-        included.append(f"git diff from {base_head}")
-    else:
-        omitted.append(f"git diff from {base_head}")
-    diff = text.head(diff, 300)
-
+    diff, private_paths = _review_diff(proj, base_head)
+    if private_paths:
+        omitted.append('private, ignored or protected issue-plan diff paths (selection policy)')
     budget = GATHER_BUDGET * (2 if expanded else 1)
-    source_context = gather_fn(proj, budget=budget, exclude={"issues.md"})
+    diff_size = len(diff)
+    diff_label = f'git diff from {base_head}'
+    if diff_size > budget:
+        diff = diff[:budget] + '\n--- TRUNCATED: remaining diff omitted (context budget) ---'
+        included.append(f'{diff_label} (characters 1-{budget})')
+        omitted.append(f'{diff_label} (characters {budget + 1} onward: context budget)')
+    elif diff:
+        included.append(diff_label)
+    else:
+        omitted.append(diff_label)
+    source_manifest = {}
+    source_context = gather_fn(proj, budget=budget, exclude={"spec.md", "issues.md"}, manifest=source_manifest)
     if expanded:
-        ordinary = gather_fn(proj, budget=GATHER_BUDGET, exclude={"issues.md"})
-        if len(source_context) <= len(ordinary):
+        ordinary_manifest = {}
+        gather_fn(proj, budget=GATHER_BUDGET, exclude={"spec.md", "issues.md"}, manifest=ordinary_manifest)
+        if source_manifest == ordinary_manifest and diff_size <= GATHER_BUDGET:
             raise ReviewContextError(
                 "No additional source context is available for the issue reviewer retry")
         extra = proj / ".siesta" / f"issue-{number}-expanded-source.txt"
@@ -156,12 +184,8 @@ def _issue_review_context(proj: Path, number: int, issue: str, base_head: str,
         extra.write_text(source_context)
         evidence_parts.append(f"--- {extra.relative_to(proj)} ---\n{source_context}")
         included.append(extra.relative_to(proj).as_posix())
-    source_paths = sorted(set(re.findall(r"--- File: (.*?) ---", source_context)))
-    all_source_paths = sorted(
-        path.relative_to(proj).as_posix() for path in source_files(proj)
-        if path.suffix.lstrip(".") in SOURCE_EXTS)
-    included.extend(source_paths)
-    omitted.extend(path for path in all_source_paths if path not in source_paths)
+    included.extend(source_manifest['included'])
+    omitted.extend(path for path in source_manifest['omitted'] if path not in included)
 
     agent = agents.get_agent(agent_id, model_role="consultant", context_kind="review")
     included.append(f"factory/agents/{agent.definition_path.name}")
@@ -178,7 +202,8 @@ def _issue_review_context(proj: Path, number: int, issue: str, base_head: str,
         base_head=base_head,
         diff=diff or "No tracked diff was available.",
         evidence="\n\n".join(evidence_parts) or "No regression evidence was available.",
-        source=source_context or "No source files were available.",
+        source=("The expanded source context is included in regression evidence above."
+                if expanded else source_context or "No source files were available."),
         manifest=json.dumps(manifest, indent=2, sort_keys=True),
     )
     return prompt, manifest

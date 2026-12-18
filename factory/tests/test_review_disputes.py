@@ -199,14 +199,8 @@ class ReviewDisputes(unittest.TestCase):
         self.assertEqual(self.state()['budget']['calls_used'], 5)
 
     def test_insufficient_context_expands_once_before_adjudication(self):
-        (self.project / 'extra.py').write_text('SUPPORTING_IMPLEMENTATION = 42\n')
-        ordinary = self.gather
-        def context(project, *, budget=issue_reviews.GATHER_BUDGET, exclude=None):
-            packet = ordinary(project, budget=budget, exclude=exclude)
-            if budget > issue_reviews.GATHER_BUDGET:
-                packet += '\n--- File: extra.py ---\nEXPANDED_CONTEXT_SENTINEL\n'
-            return packet
-        self.gather = context
+        (self.project / 'extra.py').write_text(
+            '# supporting implementation\n' * 5000 + '# EXPANDED_CONTEXT_SENTINEL\n')
         self.adjudicators = deque([INSUFFICIENT, PASS])
         self.assertTrue(self.run_review())
         first, second = self.calls('review-adjudicator')
