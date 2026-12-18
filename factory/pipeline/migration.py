@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import issue_reviews, repository, reviews
+from pipeline import issue_reviews, repository, review_evidence, reviews
 
 MIGRATION_FILE = ".siesta/migration.json"
 
@@ -26,9 +26,9 @@ def _save(path: Path, value: dict) -> None:
     os.replace(temporary, path)
 
 
-def _approved_issue_review(project: Path, number: int) -> bool:
+def _approved_issue_review(project: Path, number: int, *, strict: bool = False) -> bool:
     folder = project / ".siesta" / "reviews"
-    if not folder.is_dir() or folder.is_symlink():
+    if not strict and (not folder.is_dir() or folder.is_symlink()):
         return False
     issue = repository.read_plan(project)[number]
     level = repository.issue_review_level(issue, missing_level='extended')
@@ -40,12 +40,17 @@ def _approved_issue_review(project: Path, number: int) -> bool:
         f"{number}:{repository.issue_digest(issue)}:{base}:{configuration}".encode()
     ).hexdigest()[:60]
     path = folder / f"issue-{number}-{identity}.json"
-    if not path.is_file() or path.is_symlink():
-        return False
     try:
+        registered = review_evidence.registered_reviews(project)
+        if not path.is_file() or path.is_symlink() or folder.is_symlink():
+            if strict and (path.stem in registered or folder.is_symlink()):
+                raise reviews.ReviewError('Registered issue review evidence is missing or unsafe')
+            return False
         record = reviews.ReviewSession(
             project, path.stem, policy=reviews.project_policy(project), author="worker").state
     except reviews.ReviewError:
+        if strict:
+            raise
         return False
     # This is historical issue evidence: subsequent issues may change the product.
     return record["status"] == "approved"
@@ -60,8 +65,19 @@ def prepare(project: Path, *, was_existing: bool, was_complete: bool,
         if path.is_symlink():
             raise RuntimeError("migration evidence path cannot be a symlink")
         value = json.loads(path.read_text())
-        if not isinstance(value, dict) or value.get("version") != 1:
+        if (not isinstance(value, dict) or type(value.get("version")) is not int
+                or value['version'] != 1
+                or value.get('status') not in {'pending', 'complete', 'finished'}
+                or any(not isinstance(value.get(key), list)
+                       for key in ('completed_issues', 'pending_issue_reviews', 'revalidation'))):
             raise RuntimeError("migration evidence is invalid")
+        if not was_complete:
+            missing = [number for number in sorted(repository.completed_issues(project))
+                       if not _approved_issue_review(project, number, strict=True)]
+            status = 'pending' if missing else 'complete'
+            if value['pending_issue_reviews'] != missing or value['status'] != status:
+                value.update(status=status, pending_issue_reviews=missing)
+                _save(path, value)
         return value
     if not was_existing:
         return None
