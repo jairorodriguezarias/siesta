@@ -263,6 +263,12 @@ válida, cambio de alcance y límites agotados.
 
 **Evidencia de verificación:**
 
+- Incremento de cierre: `design_session.py` conecta el diseño con
+  `ReviewSession`. `test_design.py` cubre política profunda, reparaciones
+  seguidas de dos rondas limpias, presupuesto persistido, veto de Python,
+  migración sin reiniciar intentos y reanudación sin duplicar commits.
+  `test_review_budget.py` comprueba el cierre del tiempo activo del planificador.
+  Ver resultados y limitaciones en la [auditoría de cierre](completion-audit.md).
 - `tests.test_design.DesignGate.test_plan_coverage_requires_each_requirement_and_test_strategy`
   y `test_plan_rejects_self_forward_and_missing_dependencies`: toda aceptación
   aparece en un issue con estrategia de prueba; las dependencias inexistentes,
@@ -441,7 +447,8 @@ debilitan verificaciones o inventan herramientas. Suite completa: 445 tests,
 
 ## Issue #13: Revisar y activar automáticamente mejoras de skills
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #3, #8, #12.
 
 Incorporar revisor independiente y validación antes de activar una mejora.
@@ -503,7 +510,8 @@ Pi, y `glm-5.3-flash:cloud` está instalado y registrado.
 
 ## Issue #15: Elegir modelos desde el frontal
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #2, #14.
 
 Añadir controles a «Nuevo proyecto» y reanudación, conservando la estética
