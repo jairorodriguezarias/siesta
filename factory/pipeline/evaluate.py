@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from pipeline.__main__ import slug
-from pipeline import model_selection
+from pipeline import call_metrics, model_selection
 from pipeline.pi import FACTORY, ROLE
 
 
@@ -119,8 +119,7 @@ def evaluate(case_id: str, destination: Path, timeout: int, *,
     code, elapsed = _run(command, env, timeout, destination / 'console.log')
     proj = factory / 'projects' / slug(case['idea'])
     checks = check_product(proj, case)
-    metric_file = proj / '.siesta/calls.jsonl'
-    calls = metric_file.read_text().splitlines() if metric_file.exists() else []
+    calls = call_metrics.snapshot(proj)
     checkpoint = proj / '.pipeline-checkpoint'
     verdict = proj / 'verify_verdict.txt'
     success = (code == 0 and checkpoint.exists() and checkpoint.read_text().strip() == 'complete'
@@ -130,9 +129,12 @@ def evaluate(case_id: str, destination: Path, timeout: int, *,
     if success:
         before = subprocess.check_output(['git', '-C', str(proj), 'rev-parse', 'HEAD'])
         resume_code, _ = _run(command, env, timeout, destination / 'resume.log')
-        resume = (resume_code == 0 and metric_file.read_text().splitlines() == calls
+        resumed_calls = call_metrics.snapshot(proj)
+        resume = (resume_code == 0 and resumed_calls == calls
                   and subprocess.check_output(['git', '-C', str(proj), 'rev-parse', 'HEAD']) == before)
+        calls = resumed_calls
         success = success and resume
+    accounting = call_metrics.summarize(calls)
     source_digest = hashlib.sha256()
     source_files = list((factory / 'pipeline').glob('*.py'))
     source_files.extend((factory / 'agents').glob('*.md'))
@@ -143,7 +145,9 @@ def evaluate(case_id: str, destination: Path, timeout: int, *,
             'selection': json.loads((destination / 'model-selection.json').read_text())
             if selection_file is not None else None,
             'source_sha256': source_digest.hexdigest(),
-            'model_calls': len(calls), 'tokens': None, 'cost': None,
+            'model_calls': accounting['root'] + accounting['nested']
+            if accounting['status'] == 'complete' else None,
+            'model_call_accounting': accounting, 'tokens': None, 'cost': None,
             'human_interventions': 0, 'resume_unchanged': resume, 'checks': checks}
 
 
@@ -192,7 +196,9 @@ def main(argv=None):
                        or result['real']['status'] == 'passed'))
         raise SystemExit(0 if passed else 1)
     report = {'date': datetime.now(timezone.utc).isoformat(), 'models': defaults, 'results': [],
-              'measurement': 'Wall time and call count measured; text-mode Pi exposes no token/cost totals.'}
+              'measurement': 'Wall time and native root/nested call metrics measured. '
+                             'Call totals are unknown when validation attempts lack metrics; '
+                             'Pi exposes no reliable token/cost totals.'}
     for index, case in enumerate(args.case or CASES, 1):
         destination = args.output / f'{index}-{case}'
         report['results'].append(evaluate(case, destination, args.timeout,

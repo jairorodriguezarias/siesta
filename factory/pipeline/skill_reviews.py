@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from pipeline import agents, model_selection, reviews, skill_scenarios, skill_versions
+from pipeline import agents, call_metrics, model_selection, reviews, skill_scenarios, skill_versions
 
 CONTEXT = {'included': ['previous-skill', 'candidate-skill', 'proposal-reason',
                         'source-evidence', 'scenario-results'],
@@ -175,7 +175,7 @@ def _open(project, path, version):
     return session
 
 
-def _validation_call(session, label, invoke, *, route=None):
+def _validation_call(session, label, invoke, *, route=None, metrics_path=None):
     """Budget real scenario calls before execution; retain completed outcomes."""
     calls = session.state.setdefault('validation_calls', [])
     cached = next((c for c in calls if c['label'] == label and c['status'] == 'complete'), None)
@@ -195,8 +195,16 @@ def _validation_call(session, label, invoke, *, route=None):
         call.update(status='failed', error=str(exc) or type(exc).__name__)
         raise
     finally:
-        within_budget = session._charge_active_time(call['started_at'])
-        session._save()
+        try:
+            if metrics_path is not None:
+                call['metrics'] = call_metrics.read(metrics_path)
+        except (OSError, ValueError) as exc:
+            # Missing/corrupt measurements cannot turn an interruption into a
+            # successful callback or replace its original exception.
+            call.update(metrics=None, metrics_error=str(exc))
+        finally:
+            within_budget = session._charge_active_time(call['started_at'])
+            session._save()
         if not within_budget:
             raise reviews.ReviewError('Skill validation active-time budget exhausted')
 
@@ -225,7 +233,8 @@ def _evaluate(session, project, candidate_root, name, evaluator):
                 model_selection.save_project(kwargs['output_dir'], selection)
                 response, log = skill_scenarios._default_invoker(**kwargs)
                 return {'response': response, 'execution_log': log}
-            return _validation_call(session, kwargs['scenario']['id'], call, route=route)
+            return _validation_call(session, kwargs['scenario']['id'], call, route=route,
+                metrics_path=kwargs['output_dir'] / '.siesta/calls.jsonl')
         report = skill_scenarios.evaluate_suite(suite_path, skills_root=candidate_root,
             real=True, output_dir=candidate_root / 'run', invoker=invoke)
     session.state.update(evaluation_report=report, evaluation_sha256=digest(report))
