@@ -160,6 +160,15 @@ class SkillScenarioValidation(unittest.TestCase):
                 {"tool": "bash", "action": "run tests", "result": "exit code 0"}]))
         self.assertEqual(report["real"]["status"], "passed")
 
+    def test_no_model_answer_does_not_pass_negative_only_assertions(self):
+        content = VALID.replace('type: contains\n        value: Hello',
+                                'type: not_contains\n        value: APPROVED')
+        result = skill_scenarios.evaluate_suite(scenario_file(self.root, content), real=True,
+            output_dir=Path(self.tmp.name) / 'run', skills_root=self.root,
+            invoker=lambda **_: ('', []))
+        self.assertEqual(result['simulated']['status'], 'passed')
+        self.assertEqual(result['real']['status'], 'failed')
+
     def test_suite_path_must_belong_to_factory_skill_root(self):
         external = Path(self.tmp.name) / "other" / "test_scenarios.yaml"
         external.parent.mkdir()

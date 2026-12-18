@@ -272,7 +272,7 @@ def evaluate_real(suite: dict, *, output_dir: Path, skills_root: Path,
                 response, execution_log = result.get("response"), result.get("execution_log")
             else:
                 response, execution_log = result, []
-            if not isinstance(response, str):
+            if not isinstance(response, str) or not response.strip():
                 raise ValueError("scenario invoker returned no text response")
             if not isinstance(execution_log, list):
                 raise ValueError("scenario invoker returned no execution log list")
