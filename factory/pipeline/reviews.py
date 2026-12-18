@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from pipeline import events
+from pipeline import events, review_evidence
 
 
 class ReviewError(RuntimeError):
@@ -181,6 +181,9 @@ class ReviewSession:
         self.project = Path(project)
         self.path = self.project / ".siesta" / "reviews" / f"{review_id}.json"
         self._guard_path()
+        registered = review_evidence.registered_reviews(self.project)
+        if review_id in registered and not self.path.exists():
+            raise ReviewError('saved review session is missing; spent limits cannot be reset')
         if self.path.exists():
             self.state = self._read()
             if self.state["review_id"] != review_id:
@@ -225,6 +228,7 @@ class ReviewSession:
                 "updated_at": _now(),
             }
             self._save()
+        review_evidence.register(self.project, review_id, registered)
 
     def _guard_path(self) -> None:
         evidence = self.project / ".siesta"
@@ -265,6 +269,7 @@ class ReviewSession:
                 or not isinstance(budget.get("active_seconds"), (int, float))
                 or budget["active_seconds"] < 0):
             raise ReviewError(f"invalid saved review budget: {self.path}")
+        review_evidence.validate(value)
         return value
 
     def _save(self) -> None:
