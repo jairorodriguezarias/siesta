@@ -122,8 +122,13 @@ Invalid project selection and rejected dirty work do not mutate the project KB.
 `worker` and `consultant` to default `model` and `provider` routes. CLI and
 desktop selections can override routes by phase and agent; saved project
 selections take precedence on resume. The desktop catalog combines the active
-Pi profile with Ollama's installed tags and offers an explicit compatibility
-check. An unprepared model is never silently substituted.
+Pi profile with its configured Ollama inventories and offers an explicit
+compatibility check. It distinguishes installed daemon tags from direct-cloud
+availability, and text-only evidence from native write checks. Validation is
+bound to the profile, credentials and model revision; changed or missing
+evidence needs another check. Discovery keeps credentials on the server and
+does not execute credential commands or follow redirects. An unprepared model
+is never silently substituted.
 
 [`pipeline/pi.py`](factory/pipeline/pi.py) is the single invocation wrapper:
 
@@ -228,6 +233,7 @@ model routing and actual skill attachments aligned. Preserve license notices.
 | [`pipeline/skill_reviews.py`](factory/pipeline/skill_reviews.py) | Durable skill review policy, evaluation evidence and budget |
 | [`pipeline/skill_activation.py`](factory/pipeline/skill_activation.py) | Atomic activation and recovery of approved factory skills |
 | [`pipeline/model_catalog.py`](factory/pipeline/model_catalog.py) | Pi/Ollama model discovery and compatibility checks |
+| [`pipeline/ollama_profile.py`](factory/pipeline/ollama_profile.py) | Server-side inventory endpoints and credentials from the active Pi profile |
 | [`pipeline/model_revisions.py`](factory/pipeline/model_revisions.py) | Recoverable model-selection changes and approval invalidation before route publication |
 | [`pipeline/migration.py`](factory/pipeline/migration.py) | Legacy project evidence and revalidation |
 | [`factory/tests/`](factory/tests/) | Unit, real-Git and fake-Pi integration tests |

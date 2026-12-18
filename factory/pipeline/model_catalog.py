@@ -10,15 +10,15 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import model_selection
+from pipeline import model_selection, ollama_profile
 from pipeline.agents import AGENTS
 from pipeline.pi import ROLE, run_pi
 
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$")
-_OLLAMA = "http://127.0.0.1:11434"
 
 
 def _profile_path() -> Path:
@@ -26,17 +26,29 @@ def _profile_path() -> Path:
     return Path(configured) if configured else Path.home() / ".pi" / "agent"
 
 
-def _profile_digest() -> str:
-    path = _profile_path() / "models.json"
+def _profile_digest() -> str | None:
+    profile = _profile_path().resolve()
+    digest = hashlib.sha256(str(profile).encode())
+    for name in ("models.json", "auth.json"):
+        digest.update(name.encode())
+        try:
+            digest.update((profile / name).read_bytes())
+        except FileNotFoundError:
+            digest.update(b"missing")
+        except OSError:
+            return None
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
-        return "builtin-only"
+        requests = ollama_profile.requests(profile)
+    except ollama_profile.ProfileError:
+        return None
+    for model, request in sorted(requests.items(), key=lambda item: item[0] or ''):
+        digest.update(json.dumps([model, request.full_url, sorted(request.header_items())]).encode())
+    return digest.hexdigest()
 
 
 def _registered_models() -> tuple[set[str], str | None]:
     try:
-        result = subprocess.run(["pi", "--offline", "--list-models", "ollama"],
+        result = subprocess.run(["pi", "--offline", "--no-extensions", "--list-models", "ollama"],
                                 capture_output=True, text=True, timeout=15,
                                 check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -51,15 +63,41 @@ def _registered_models() -> tuple[set[str], str | None]:
     return names, None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, 'Ollama catalog redirects are not followed', headers, fp)
+
+
+def _open_catalog(request):
+    return urllib.request.build_opener(_NoRedirect).open(request, timeout=5)
+
+
 def _installed_models() -> tuple[dict[str, dict], str | None]:
+    """Read the configured daemon's installations or the hosted cloud inventory."""
     try:
-        with urllib.request.urlopen(_OLLAMA + "/api/tags", timeout=5) as stream:
-            response = json.load(stream)
-        models = response.get("models")
-        if not isinstance(models, list):
-            raise ValueError("Ollama returned no model list")
-        return {row["name"]: row for row in models
-                if isinstance(row, dict) and isinstance(row.get("name"), str)}, None
+        requests = ollama_profile.requests(_profile_path())
+        names, inventories = {}, {}
+        for model, request in requests.items():
+            key = (request.full_url, tuple(sorted(request.header_items())))
+            if key not in inventories:
+                with _open_catalog(request) as stream:
+                    response = json.load(stream)
+                models = response.get("models") if isinstance(response, dict) else None
+                if not isinstance(models, list):
+                    raise ValueError("Ollama returned no model list")
+                if any(not isinstance(row, dict) or not isinstance(row.get("name"), str)
+                       or not _MODEL_ID.fullmatch(row['name']) for row in models):
+                    raise ValueError("Ollama returned an invalid model entry")
+                if len({row['name'] for row in models}) != len(models):
+                    raise ValueError("Ollama returned duplicate model IDs")
+                inventories[key] = models
+            hosted = urlsplit(request.full_url).hostname == 'ollama.com'
+            for row in inventories[key]:
+                if row['name'] == model or model is None and row['name'] not in requests:
+                    names[row['name']] = {**row, '_hosted': hosted}
+        return names, None
+    except ollama_profile.ProfileError as exc:
+        return {}, str(exc)
     except (OSError, ValueError, urllib.error.URLError) as exc:
         return {}, f"Ollama catalog unavailable: {type(exc).__name__}"
 
@@ -91,11 +129,40 @@ def _save_validation(factory: Path, name: str, value: dict) -> None:
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+def _model_revision(record: dict | None) -> str | None:
+    if record is None or not isinstance(record.get('digest'), str) or not record['digest'].strip():
+        return None
+    identity = {key: record.get(key) for key in
+                ('digest', 'size', 'details', 'remote_host', 'remote_model')}
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def _validation(stored, *, profile, revision, ready) -> dict:
+    empty = {'status': 'unchecked', 'text': None, 'tools': None, 'checked_at': None}
+    if stored is None:
+        return empty
+    if (not isinstance(stored, dict) or type(stored.get('compatible')) is not bool
+            or type(stored.get('text')) is not bool
+            or 'tools' not in stored
+            or stored.get('tools') is not None and type(stored['tools']) is not bool):
+        return {**empty, 'status': 'invalid'}
+    if (stored.get('version') != 2 or not ready or profile is None or revision is None
+            or stored.get('profile') != profile or stored.get('revision') != revision):
+        return {**empty, 'status': 'stale'}
+    if not stored['compatible'] or not stored['text'] or stored['tools'] is False:
+        status = 'incompatible'
+    else:
+        status = 'text_only' if stored['tools'] is None else 'compatible'
+    return {'status': status, 'text': stored['text'], 'tools': stored['tools'],
+            'checked_at': stored.get('checked_at')}
+
+
 def catalog(factory: Path) -> dict:
     """List exact IDs from Pi, Ollama and committed role defaults."""
     registered, pi_error = _registered_models()
     installed, ollama_error = _installed_models()
-    defaults = json.loads((Path(factory) / "config" / "models.json").read_text())
+    defaults = model_selection.normalize_selection({}, role_defaults=json.loads(
+        (Path(factory) / "config" / "models.json").read_text()))['role_defaults']
     configured = {route["model"] for route in defaults.values()
                   if isinstance(route, dict) and route.get("provider") == "ollama"}
     validations = _validations(factory)
@@ -103,25 +170,28 @@ def catalog(factory: Path) -> dict:
     entries = []
     for name in sorted(registered | installed.keys() | configured):
         record = installed.get(name)
-        if record and record.get("remote_host"):
+        hosted = bool(record and record.get('_hosted'))
+        if (hosted or record and record.get("remote_host")
+                or name.endswith(":cloud") or name.endswith("-cloud")):
             origin = "cloud"
-        elif record:
+        elif record is not None:
             origin = "local"
-        elif name.endswith(":cloud") or name.endswith("-cloud"):
-            origin = "cloud"
         else:
             origin = "unknown"
-        stored = validations.get(name, {})
-        validated = bool(stored.get("compatible") and stored.get("profile") == profile
-                         and name in registered and name in installed)
+        revision = _model_revision(record)
+        validation = _validation(validations.get(name), profile=profile, revision=revision,
+                                 ready=name in registered and name in installed)
         entries.append({"id": name, "provider": "ollama", "origin": origin,
-                        "advertised": name in registered or name in configured,
-                        "installed": name in installed,
+                        "advertised": hosted or name in registered or name in configured,
+                        "installed": name in installed and not hosted,
+                        "available": name in installed,
                         "pi_registered": name in registered,
-                        "validated": validated,
-                        "preparation": (None if name in registered and name in installed else
-                                        "Register this exact ID in Pi" if name not in registered else
-                                        "Install or pull this exact ID in Ollama")})
+                        "validated": validation['status'] == 'compatible',
+                        "validation": validation, "revision": revision,
+                        "preparation": ("Register this exact ID in Pi" if name not in registered else
+                                        "Make this exact ID available in the configured Ollama service" if name not in installed else
+                                        "Model installation identity is unavailable" if revision is None else
+                                        "Pi profile identity is unavailable" if profile is None else None)})
     return {"models": entries, "role_defaults": defaults,
             "phases": list(model_selection.PHASES), "agents": sorted(AGENTS),
             "agent_roles": {name: agent.model_role for name, agent in AGENTS.items()},
@@ -136,13 +206,17 @@ def check_compatibility(factory: Path, *, model: str, provider: str = "ollama",
     if (provider != "ollama" or not isinstance(model, str)
             or not _MODEL_ID.fullmatch(model) or type(tools) is not bool):
         raise ValueError("Expected an Ollama model ID and a boolean tools flag")
+    profile = _profile_digest()
     entry = next((row for row in catalog(factory)["models"] if row["id"] == model), None)
     if entry is None or not entry["pi_registered"]:
         return {"model": model, "provider": provider, "status": "needs_setup",
                 "reason": "The exact model is not registered in this Pi profile"}
-    if not entry["installed"]:
+    if not entry.get('available', entry['installed']):
         return {"model": model, "provider": provider, "status": "needs_setup",
-                "reason": "The exact model is not installed in Ollama"}
+                "reason": "The exact model is unavailable in the configured Ollama service"}
+    if profile is None or entry.get('revision') is None:
+        return {"model": model, "provider": provider, "status": "needs_setup",
+                "reason": "The selected model or Pi profile identity is unavailable"}
 
     with tempfile.TemporaryDirectory(prefix="siesta-model-check-") as directory:
         root = Path(directory)
@@ -155,7 +229,7 @@ def check_compatibility(factory: Path, *, model: str, provider: str = "ollama",
             answer = run_pi("consultant", "Reply with only SIESTA_MODEL_READY.",
                             "Check selected model", cwd=root, tools="no",
                             isolated=True, phase_name="verification")
-            text_ok = "SIESTA_MODEL_READY" in answer
+            text_ok = answer.strip() == "SIESTA_MODEL_READY"
             tool_ok = None
             if text_ok and tools:
                 tool_answer = run_pi(
@@ -165,7 +239,8 @@ def check_compatibility(factory: Path, *, model: str, provider: str = "ollama",
                     cwd=root, tools="write", isolated=True,
                     phase_name="implementation", context_kind="issue")
                 proof = root / "model-tool-proof.txt"
-                tool_ok = proof.is_file() and proof.read_text().strip() == "SIESTA_TOOL_READY"
+                tool_ok = bool(tool_answer and not proof.is_symlink() and proof.is_file()
+                               and proof.read_text().strip() == "SIESTA_TOOL_READY")
                 if not tool_ok and not tool_answer:
                     reason = "Model call or authentication failed during tool check"
                 elif not tool_ok:
@@ -180,9 +255,15 @@ def check_compatibility(factory: Path, *, model: str, provider: str = "ollama",
             text_ok, tool_ok = False, None
             reason = f"Compatibility check failed: {type(exc).__name__}"
     compatible = text_ok and tool_ok is not False
+    current = next((row for row in catalog(factory)['models'] if row['id'] == model), None)
+    if (profile != _profile_digest() or current is None or not current['pi_registered']
+            or not current.get('available', current['installed']) or current.get('revision') != entry['revision']):
+        compatible = False
+        reason = "Model installation or Pi profile changed during the check; run it again"
     _save_validation(factory, model, {
+        "version": 2,
         "compatible": compatible, "text": text_ok, "tools": tool_ok,
-        "profile": _profile_digest(),
+        "profile": profile, "revision": entry['revision'],
         "checked_at": datetime.now(timezone.utc).isoformat(),
         "reason": reason})
     return {"model": model, "provider": provider,

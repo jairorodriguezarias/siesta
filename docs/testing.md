@@ -52,6 +52,11 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   legacy duration migration and cached scenario resume. Tests reject fabricated
   pass labels, empty live responses, candidate-suite mutation and missing review
   evidence, and preserve external edits during interrupted activation recovery.
+- Model compatibility evidence bound to installation revision and the active Pi
+  endpoint, authentication and configuration. Independent regressions cover
+  text-only results, malformed evidence, changed profiles during checks and
+  model-specific routes. Real local HTTP tests check credentials and redirect
+  refusal; browser checks show validation state and hosted-cloud availability.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It

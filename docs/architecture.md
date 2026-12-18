@@ -118,4 +118,5 @@ completion and learning records.
 | `pipeline/skill_reviews.py` | Independent candidate review, persisted policy and scenario evidence |
 | `pipeline/skill_activation.py` | Atomic activation, version history and interrupted-swap recovery |
 | `pipeline/model_catalog.py` | Ollama/Pi model catalog and explicit compatibility checks |
+| `pipeline/ollama_profile.py` | Inventory endpoints and server-only credentials from the active Pi profile |
 | `pipeline/migration.py` | Legacy project pinning and completed issue revalidation |

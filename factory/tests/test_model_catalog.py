@@ -1,5 +1,6 @@
 """Ollama/Pi discovery and explicit compatibility checks."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,13 @@ class ModelCatalogTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.factory = Path(self.temp.name)
+        profile = self.factory / 'pi'
+        profile.mkdir()
+        (profile / 'models.json').write_text(json.dumps({'providers': {'ollama': {
+            'baseUrl': 'http://127.0.0.1:11434/v1', 'apiKey': 'ollama'}}}))
+        environment = patch.dict(os.environ, {'PI_CODING_AGENT_DIR': str(profile)})
+        environment.start()
+        self.addCleanup(environment.stop)
         (self.factory / "config").mkdir()
         (self.factory / "config" / "models.json").write_text(json.dumps({
             "planner": {"model": "cloud:cloud", "provider": "ollama"},
@@ -64,7 +72,7 @@ class ModelCatalogTest(unittest.TestCase):
 
     def test_auth_failure_and_tool_incompatibility_are_explicit(self):
         listing = {"models": [{"id": "cloud:cloud", "pi_registered": True,
-                               "installed": True}]}
+                               "installed": True, "revision": "installed-version"}]}
         with patch.object(model_catalog, "catalog", return_value=listing), \
              patch.object(model_catalog, "run_pi", return_value=""):
             failed = model_catalog.check_compatibility(self.factory, model="cloud:cloud")
@@ -79,7 +87,7 @@ class ModelCatalogTest(unittest.TestCase):
 
     def test_native_write_uses_temp_dir_and_exact_requested_route(self):
         listing = {"models": [{"id": "local:latest", "pi_registered": True,
-                               "installed": True}]}
+                               "installed": True, "revision": "installed-version"}]}
         roots = []
         def invoke(role, *_args, **kwargs):
             root = kwargs["cwd"]
