@@ -498,6 +498,9 @@ disponible y escenarios de la skill afectada. Suite completa: 451 tests,
 ## Issue #14: Descubrir y validar modelos Ollama
 
 **Estado:** Done
+**Cotejo actual (2026-12-18):** identidad y ámbito de validación, endpoints del
+perfil, credenciales y estado del catálogo comprobados; ver
+[auditoría de cierre](completion-audit.md).
 **Dependencias:** #2.
 
 Añadir al backend catálogo de modelos locales y cloud, unido al perfil Pi de
@@ -527,10 +530,20 @@ discover -s tests -q`, exit 0. En este perfil, el catálogo real muestra 11
 modelos; los defaults cloud antiguos están instalados pero no registrados en
 Pi, y `glm-5.3-flash:cloud` está instalado y registrado.
 
+**Corrección de auditoría (2026-12-18):** la evidencia ahora queda vinculada al
+perfil, credenciales y digest instalado; texto sin escritura no acredita
+herramientas. `ollama_profile.py` usa el endpoint efectivo y las excepciones por
+modelo. La consulta directa cloud indica disponibilidad sin fingir instalación
+local. Se rechazan marcadores parciales, evidencia malformada, cambios durante
+la comprobación y resultados de llamadas fallidas. Las 27 regresiones
+independientes, pruebas HTTP, suite completa de 638 tests y navegador pasan.
+
 ## Issue #15: Elegir modelos desde el frontal
 
-**Estado:** In progress
-**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+**Estado:** Done
+**Cotejo actual (2026-12-18):** rutas, herencia, reanudación y controles cotejados
+con pruebas de navegador, backend y Pi simulado; ver
+[auditoría de cierre](completion-audit.md).
 **Dependencias:** #2, #14.
 
 Añadir controles a «Nuevo proyecto» y reanudación, conservando la estética
@@ -565,6 +578,9 @@ de cada agente y el selector avanzado recalcula la herencia al cambiar fase,
 agente o selección de fase. El navegador cubre esos cambios, errores de
 lanzamiento sin pérdida de selección y restauración de rutas al reanudar.
 Ver resultados actuales en [auditoría de cierre](completion-audit.md).
+El selector muestra también el estado de validación, habilita la disponibilidad
+cloud directa y deja pendiente una instalación sin identidad comprobable.
+La suite actual pasa con 638 tests; Snake y navegador también pasan.
 
 ## Issue #16: Mostrar agentes, revisiones y consumo de ejecución
 

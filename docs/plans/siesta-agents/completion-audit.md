@@ -10,7 +10,7 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `test_reviews.py`, `test_review_budget.py` | Motor común existente; su integración no cubre todas las revisiones. |
+| I03 | `reviews.py`, `test_reviews.py`, `test_review_budget.py` | Los consumidores conocidos usan el motor común; pendiente cotejo final de todos sus contratos. |
 | I04 | Revisión final en `phases.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
 | I05 | `issue_reviews.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
@@ -21,8 +21,8 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | I11 | Escenarios y `TEST.md` de `issue-executor` | Artefactos existentes; pendiente cotejo completo. |
 | I12 | Escenarios y `TEST.md` de `factory-learner` | Artefactos existentes; pendiente cotejo completo. |
 | I13 | `skill_reviews.py`, `skill_activation.py`, tests de política y activación | Cotejo completo: política común, escenarios con evidencia, activación atómica y conservación de límites/versiones. Suite integral actual de 605 tests aprobada; ver criterios y límites del incremento. |
-| I14 | `model_catalog.py`, `test_model_catalog.py` | Implementación y pruebas existentes; pendiente cotejo completo. |
-| I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Corregidas la transición recuperable y las etiquetas heredadas por rol de agente. Navegador comprueba actualización dinámica, errores y reanudación; queda el cotejo final junto a I14. |
+| I14 | `model_catalog.py`, `ollama_profile.py`, tests de catálogo, evidencia y HTTP | Cotejo completo: identidad, ámbito de validación y endpoint efectivo. Suite integral de 638 tests, navegador y consulta nativa aprobados; inferencia real separada en I17. |
+| I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Cotejo completo: rutas, herencia, reanudación, transacciones y bloqueo de controles. Suite integral de 638 tests y navegador aprobados, incluido estado de validación y cloud directo. |
 | I16 | `reviews.py`, `events.py`, frontal | Diseño, intención y revisión de skills usan el presupuesto común. Pendiente cotejo completo de consumo, estados y controles. |
 | I17 | `migration.py`, evaluaciones de noviembre, documentación | Reabierta por las dependencias anteriores. Las evaluaciones existentes registran bloqueos y revisiones anteriores, no una ejecución satisfactoria de la revisión actual. |
 
@@ -355,10 +355,96 @@ comprobar la selección efectiva.
 El adaptador de texto de Pi no aporta registros estructurados de herramientas;
 cuando faltan, una afirmación de ejecución no permite activar la propuesta.
 
+## Incremento: evidencia de compatibilidad y catálogo del perfil efectivo
+
+La auditoría de I14 reprodujo validaciones obsoletas después de reemplazar un
+modelo, aprobación del perfil nuevo si cambiaba durante la comprobación,
+pruebas de texto presentadas como pruebas de herramientas y aceptación de
+`NOT SIESTA_MODEL_READY` por coincidencia parcial. Los registros malformados
+podían fallar con excepciones o aprobar con valores no booleanos.
+
+La primera reproducción independiente cubrió diez casos, ocho con defectos.
+La revisión añadió casos sobre campos ausentes, digest desconocido, credenciales,
+endpoints por modelo y perfil no configurado. Las 27 regresiones independientes
+pasan. La revisión posterior no encontró bloqueos concretos en el cambio.
+
+Cotejo de I14:
+
+- El catálogo conserva IDs exactos de Pi, configuración y Ollama. Publica
+  `origin`, `advertised`, `installed`, `available`, `pi_registered`, `validation`
+  y `preparation`. Los tests distinguen cloud directo, tags cloud instalados en
+  un daemon, modelos locales y modelos sin registrar.
+- `ollama_profile.py` resuelve el endpoint del perfil y las excepciones por
+  modelo. El inventario del servidor principal no acredita el modelo de otro
+  endpoint. Perfiles inválidos o desconocidos quedan pendientes, sin consultar
+  un daemon alternativo. Pi lista con extensiones deshabilitadas, como las
+  llamadas aisladas de comprobación.
+- Las credenciales de servidor se usan solo en el endpoint configurado; la API
+  no las devuelve. Los tests cubren claves guardadas literales, variables de
+  entorno, encabezados y sus precedencias. Dos servidores HTTP temporales
+  comprueban que una redirección no reenvía la credencial ni acredita otro
+  inventario. El GET no ejecuta comandos de credenciales.
+- El POST autenticado de compatibilidad mantiene el ID exacto y prueba texto y,
+  si se solicita, escritura nativa en un directorio temporal eliminado después.
+  La respuesta de texto debe ser exacta; narración, archivo symlink y una
+  llamada fallida que dejó un archivo no permiten aprobar.
+- La evidencia distingue texto, escritura, fallo, ausencia, invalidez y
+  obsolescencia. Queda vinculada al perfil, credenciales resueltas y digest de
+  instalación. Cambios durante la prueba, registros incompletos y revisiones
+  desconocidas impiden certificar. Las validaciones antiguas necesitan repetirse.
+- No hay sustitución de modelo. Se mantienen los casos de Ollama no disponible,
+  autenticación fallida y falta de registro, más pruebas HTTP de origen y token.
+
+Cotejo de I15:
+
+- `renderPicker()` cubre las fases y las excepciones por agente; el rol publicado
+  por Python determina la etiqueta heredada. El navegador comprueba Local/Cloud,
+  dos fases distintas, una excepción por agente y el recálculo de herencia.
+- `readPicker()` envía rutas a `/api/run`; `Desktop.start()` valida y escribe el
+  archivo pasado mediante `--model-selection`. La integración CLI con Git real y
+  Pi simulado captura `--model planning-agent-model`, su precedencia y el snapshot.
+  Los tests de `run_pi()` verifican la selección del proyecto usada por llamada.
+- La reanudación recupera rutas guardadas; `model_revisions.py` registra e
+  invalida antes de publicar cambios, con recuperación sin duplicar revisiones
+  ni commits. Los tests de transacciones y navegador ejercitan esos caminos.
+- Los fieldsets y el lanzamiento quedan bloqueados durante la ejecución; el
+  backend conserva su exclusión mutua. Los errores de preparación no descartan
+  las selecciones. El navegador mantiene entrevista, recarga, Snake y móvil.
+- Las opciones muestran el estado de comprobación y dejan disponibles los
+  modelos de cloud directo que el catálogo confirma disponibles. La falta de
+  identidad de instalación se muestra como preparación pendiente.
+
+Validación del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 638 tests,
+  161.831 segundos, exit 0.
+- Los 69 tests de modelos, incluidos 27 casos independientes, y los seis tests
+  de perfil/HTTP pasaron también por separado.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador. La
+  captura del selector se inspeccionó visualmente.
+- Revisión independiente, `bash -n factory/bin/siesta.sh` y `git diff --check`:
+  aprobados.
+
+Consulta nativa sin inferencia: Pi y el Ollama configurado responden; el catálogo
+contiene once IDs, uno instalado/disponible y registrado (`glm-5.3-flash:cloud`).
+Los demás se muestran pendientes de registro, incluidos los defaults antiguos.
+Ningún modelo queda marcado como validado por esa consulta. No se han ejecutado
+pruebas reales de comportamiento del modelo en este incremento.
+Una prueba adicional con Pi nativo, perfil temporal y comando de credenciales
+que habría creado un archivo centinela verificó que `--offline --no-extensions
+--list-models ollama` lista el ID sin ejecutar ese comando.
+
+Límites: esta comprobación prueba texto y escritura, no compatibilidad completa
+de shell ni la capacidad de terminar un producto. Los perfiles con comandos de
+credenciales o autenticación no resoluble por el catálogo quedan explícitamente
+pendientes; no se ejecutan comandos al leer el catálogo. Las evaluaciones reales
+de proyectos local, cloud y mixto siguen dentro de I17.
+
 ## Siguientes pasos de cierre
 
-1. Completar el cotejo de I14 e I15 con los criterios y pruebas actuales.
-2. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
+1. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
+2. Completar el cotejo de I07 e I09–I12.
 3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones
    en los consumidores reales, además de los tests del motor aislado.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;
