@@ -56,6 +56,12 @@ reanudación y aislamiento entre proyectos.
 
 **Evidencia de verificación:**
 
+- Auditoría de cierre: transición recuperable en `model_revisions.py`, pruebas
+  independientes de fallos e interrupciones en `test_model_selection_transactions.py`
+  e integración CLI/frontal. Las rutas se publican después de registrar la
+  revisión e invalidar aprobaciones; las llamadas ya construidas conservan su
+  selección. Ver [cotejo y validación](completion-audit.md).
+
 - `tests.test_model_selection`: prioridad de ruta, selección efectiva en los
   argumentos de Pi, defaults heredados, validación y persistencia del proyecto.
 - `tests.test_integration.PipelineRun.test_cli_saves_and_uses_phase_agent_model_selection`:

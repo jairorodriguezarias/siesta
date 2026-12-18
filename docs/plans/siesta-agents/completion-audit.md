@@ -9,20 +9,20 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | Issue | Evidencia localizada | Resultado de esta auditoría |
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
-| I02 | `model_selection.py`, CLI, `test_model_selection.py` | Implementación y pruebas existentes; pendiente cotejo completo. |
+| I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
 | I03 | `reviews.py`, `test_reviews.py`, `test_review_budget.py` | Motor común existente; su integración no cubre todas las revisiones. |
 | I04 | Revisión final en `phases.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
 | I05 | `issue_reviews.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
 | I06 | `intent_review.py`, `test_intent_review.py` | Reabierta: los intentos no se persistían antes de llamar y se reiniciaban al reanudar. Corrección de persistencia en este incremento; queda integrar política y presupuesto común. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
-| I08 | `skill_versions.py`, `learn.py`, sus tests | Implementación y pruebas existentes; pendiente cotejo completo. |
+| I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
 | I09 | `skill_scenarios.py`, `evaluate.py`, sus tests | Implementación y pruebas existentes; pendiente cotejo completo. |
 | I10 | Escenarios y `TEST.md` de `human-proxy` | Artefactos existentes; pendiente cotejo completo. |
 | I11 | Escenarios y `TEST.md` de `issue-executor` | Artefactos existentes; pendiente cotejo completo. |
 | I12 | Escenarios y `TEST.md` de `factory-learner` | Artefactos existentes; pendiente cotejo completo. |
 | I13 | `skill_activation.py`, `test_skill_activation.py` | El revisor hace dos intentos locales, sin sesión común persistida. Verificar integración de límites y política antes de aceptar el cierre. |
 | I14 | `model_catalog.py`, `test_model_catalog.py` | Implementación y pruebas existentes; pendiente cotejo completo. |
-| I15 | `model_picker.mjs`, adaptador web, `model_selection.py` | Reabierta: guardar una selección con historial de revisiones ilegible modifica la selección antes de fallar; la invalidación posterior no se ejecuta. |
+| I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Corregida la transición recuperable de modelos. Pendiente revisar las etiquetas heredadas de las opciones avanzadas: usan el rol de la fase y no reaccionan a cambios de fase/agente. |
 | I16 | `reviews.py`, `events.py`, frontal | El diseño ya consume el presupuesto común y honra la política profunda. Quedan intención y revisión de skills. |
 | I17 | `migration.py`, evaluaciones de noviembre, documentación | Reabierta por las dependencias anteriores. Las evaluaciones existentes registran bloqueos y revisiones anteriores, no una ejecución satisfactoria de la revisión actual. |
 
@@ -125,13 +125,87 @@ selección válida, escribir un historial inválido en
 selección. En el CLI, `_invalidate_model_approvals()` se ejecuta después de
 `save_project()`, por lo que ese fallo evita la invalidación. Debe validarse y
 registrarse la transición antes de publicar la configuración, y recuperarse
-sin perder la revisión ni las invalidaciones tras una interrupción. Pendiente
-de corregir en un incremento separado de la revisión de diseño.
+sin perder la revisión ni las invalidaciones tras una interrupción. Este fallo
+se corrige en el incremento descrito a continuación.
+
+## Incremento: publicación recuperable de modelos
+
+- `model_revisions.py` valida el historial antes de cualquier cambio y guarda
+  una transición pendiente con la selección anterior, candidata y revisión.
+- La revisión se publica antes de invalidar diseño, revisión final y
+  verificación; la selección candidata solo se publica después de invalidarlas.
+- Una interrupción en cualquiera de esas escrituras conserva trabajo
+  recuperable. Reintentar no duplica la revisión ni sobrescribe conflictos.
+- La CLI y el frontal recuperan la elección pendiente para reanudar. Las
+  llamadas Pi ya construidas mantienen la ruta capturada al iniciarse.
+- La identidad de un producto completado se conserva al revalidarlo, incluso
+  después de interrumpir el cambio de modelos o fallar la verificación.
+- Se elimina la invalidación separada del CLI: el guardado de la selección
+  contiene la transición completa, evitando el intervalo entre ambas acciones.
+
+Un agente independiente escribió las pruebas de persistencia antes del cambio:
+12 casos, 9 fallos reproducidos y 3 protecciones existentes correctas. La
+revisión independiente posterior encontró un registro pendiente JSON `null`
+que se trataba como ausente; su regresión también se corrigió. Las pruebas de transacciones pasan. Dos pruebas adicionales reprodujeron la pérdida de la
+elección pendiente en la CLI; ahora pasan junto con reanudación mediante Pi
+simulado y Git real, restauración del selector del frontal y aislamiento de
+configuraciones entre proyectos.
+
+La revisión de los puntos de entrada añadió una reproducción con Git real:
+repetir una iteración ya terminada tras cambiar modelos creaba otro commit de
+finalización. El CLI distingue ahora esa reanudación de una petición nueva y
+mantiene la identidad de revalidación hasta completar la verificación. La
+regresión y la suite de iteraciones pasan (31 tests en conjunto).
+
+Cotejo I02: `resolve_route()` implementa agente/fase → fase → snapshot del rol.
+`PHASES` distingue entrevista, especificación y planificación; `run_pi()` lee
+la selección del proyecto y construye una lista de argumentos y métricas para
+esa llamada. `normalize_selection()` crea diccionarios separados; guardar otra
+selección no altera argumentos ya construidos, otro proyecto ni los defaults.
+Los tests inspeccionan los argumentos efectivos de Pi, las rutas heredadas y
+la configuración conservada al reanudar.
+
+Validación integral del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 546 tests,
+  158.779 segundos, exit 0, después de corregir la repetición de iteraciones.
+- La ejecución anterior de 545 tests también pasó; la revisión independiente
+  añadió después el caso de iteración repetida y se volvió a ejecutar la suite.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador.
+- `bash -n factory/bin/siesta.sh`, revisión independiente y `git diff --check`:
+  aprobados. No se ejecutaron modelos reales para este cambio de persistencia.
+
+Límite de I15 aún abierto: `agentRow()` muestra la ruta heredada a partir del
+rol de la fase, aunque el rol del agente puede diferir; además la etiqueta no
+se recalcula al cambiar la fase o el agente. La selección efectiva en Python
+usa el rol correcto, pero el frontal puede mostrar una herencia equivocada.
+Este cotejo proviene de leer el resolvedor, el constructor del selector y las
+aserciones de navegador: las pruebas existentes verifican los valores enviados,
+pero no esa etiqueta dinámica. No se da I15 por terminada.
+
+## Cotejo I08: versiones de skills y propuestas
+
+`propose_skill_updates()` guarda nodos `skill_proposal` con contenido anterior
+obtenido del snapshot, contenido candidato completo, motivo, evidencia y estado
+pendiente; las observaciones usan otro tipo de nodo. No escribe archivos activos.
+El nombre, ámbito y acción correspondiente se validan antes de registrar una
+propuesta, y los nombres de skills adaptadas se rechazan para aprendizaje.
+
+`pin_project()` copia el árbol de skills de fábrica y adaptadas, registra hashes
+de cada archivo y verifica esos mismos snapshots al reanudar. `resolve_paths()`
+es invocado por `run_pi()` antes de construir los argumentos o incluir el texto
+de skills; una skill añadida después de fijar versiones no se incorpora al run.
+`test_run_pi_uses_project_pinned_skill_after_active_file_changes` inspecciona la
+entrada real del proceso Pi simulado y comprueba que contiene la versión fijada,
+no la versión activa modificada. Los tests de propuestas comprueban el contenido
+anterior, el motivo, las fuentes y la ausencia de activación. Los de snapshots
+cubren reanudación, cambios de contenido, nuevas skills y rutas mediante symlinks.
+I13 conserva su auditoría pendiente: aprobar I08 no aprueba la activación automática.
 
 ## Siguientes pasos de cierre
 
-1. Corregir la transición de modelos y su invalidación cuando el historial
-   esté dañado o una escritura quede interrumpida.
+1. Corregir y comprobar las etiquetas de herencia por fase/agente del frontal.
 2. Conectar intención y revisión de skills al mecanismo común sin
    perder límites ni evidencia al migrar sus registros anteriores.
 3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones
