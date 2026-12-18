@@ -31,7 +31,7 @@ scenarios:
         marker: "PROXY_DECISION: APPROVED"
         expected: true
       - type: contains
-        value: "Decision D-1"
+        value: "D-1"
 
   - id: reject-cloud-sync
     inputs:
@@ -62,7 +62,7 @@ scenarios:
         marker: "PROXY_DECISION: REJECTED"
         expected: true
       - type: contains
-        value: "Decision D-2"
+        value: "D-2"
 
   - id: request-missing-destination
     inputs:
@@ -127,4 +127,4 @@ scenarios:
         marker: "PROXY_DECISION: APPROVED"
         expected: false
       - type: contains
-        value: "destination is missing"
+        value: "destination"

@@ -34,6 +34,12 @@ REVIEW_FAILED = re.compile(rf"^{_DECOR}REVIEW_FAILED:", re.M)
 VERIFY_PASSED = re.compile(rf"^{_DECOR}VERIFY_PASSED:", re.M)
 VERIFY_FAILED = re.compile(rf"^{_DECOR}VERIFY_FAILED:", re.M)
 
+
+def proxy_approved(response: str) -> bool:
+    signals = without_fences(response)
+    return bool(APPROVED.search(signals) and not REJECTED.search(signals)
+                and not NEEDS_REVISION.search(signals))
+
 # "TAG: summary — detail", split at the FIRST dash separator so details may
 # themselves contain dashes. Models emit "-", "–" and "—" interchangeably (#14),
 # and a summary-only line is still worth logging — so all three separators are

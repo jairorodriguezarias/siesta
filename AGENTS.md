@@ -150,6 +150,9 @@ is never silently substituted.
 - Pass an explicit thinking level; unsupported model families use `off`.
 - Parse stdout only. Provider stderr is stored after `PROVIDER_LOG:`.
 - Bound calls with `SIESTA_PI_TIMEOUT` (seconds; default 1200).
+- Worker skill scenarios optionally capture Pi JSONL execution events through
+  the same wrapper. Matching starts/results, allowlisted tools and a completed
+  final answer are required; narrated events and stderr are not execution.
 - Warn when a loaded Ollama model serves less context than Pi declares.
   This advisory probe uses the default Pi catalog; custom profiles need the
   explicit served-context check in the local setup guide.
@@ -216,6 +219,9 @@ learning blocks with fence awareness and records complete replacement proposals
 in the KB. An independent `skill-reviewer` compares candidate, previous version
 and evidence; scenario tests, including real model behavior, must pass before
 atomic activation for future projects. Current projects retain pinned skills.
+Each live skill scenario has a fresh working directory and the selected model
+routes. Explicit execution assertions require a matching successful tool event;
+they supplement independent checks of the generated product.
 The reviewer is isolated from learner history and uses the common project
 policy. Scenario calls and reviewer retries share its persisted budget; deep
 mode requires two clean reviews. Empty model responses and altered candidate

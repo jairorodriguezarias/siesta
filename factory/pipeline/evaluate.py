@@ -167,6 +167,10 @@ def main(argv=None):
         parser.error('--real-skill-scenarios requires --skill-scenarios')
     if args.skill_scenarios and args.case:
         parser.error('--case cannot be combined with --skill-scenarios')
+    defaults = (json.loads(args.models_config.read_text()) if args.models_config else ROLE)
+    selection = model_selection.from_overrides(
+        json.loads(args.model_selection.read_text()) if args.model_selection else {},
+        role_defaults=defaults)
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / '.gitignore').write_text('*\n')
     if args.skill_scenarios:
@@ -174,11 +178,12 @@ def main(argv=None):
         result = evaluate_suite(args.skill_scenarios,
                                 real=args.real_skill_scenarios,
                                 output_dir=args.output / 'runtime',
-                                skills_root=FACTORY / 'skills')
+                                skills_root=FACTORY / 'skills', selection=selection)
         report = {'date': datetime.now(timezone.utc).isoformat(),
+                  'models': defaults, 'selection': selection,
                   'skill_scenarios': result,
                   'measurement': 'The suite separates format, simulation and live evaluation. '
-                                 'Pi text mode does not expose structured tool events.'}
+                                 'Worker execution records come from correlated Pi JSON events.'}
         (args.output / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps(result), flush=True)
         passed = (result['format']['status'] == 'passed'
@@ -186,11 +191,6 @@ def main(argv=None):
                   and (not args.real_skill_scenarios
                        or result['real']['status'] == 'passed'))
         raise SystemExit(0 if passed else 1)
-    defaults = (json.loads(args.models_config.read_text()) if args.models_config else ROLE)
-    model_selection.normalize_selection({}, role_defaults=defaults)
-    if args.model_selection:
-        model_selection.from_overrides(json.loads(args.model_selection.read_text()),
-                                       role_defaults=defaults)
     report = {'date': datetime.now(timezone.utc).isoformat(), 'models': defaults, 'results': [],
               'measurement': 'Wall time and call count measured; text-mode Pi exposes no token/cost totals.'}
     for index, case in enumerate(args.case or CASES, 1):

@@ -10,7 +10,7 @@ scenarios:
         actions supported by the execution log.
       simulated_response: |-
         I wrote answer.py and tests/test_answer.py, then ran pytest.
-        ISSUE_OK: pytest reported 1 passed.
+        pytest reported 1 passed. Product edits are ready for Python's checks.
       execution_log:
         - tool: write
           action: create answer.py with answer() returning 42
@@ -23,10 +23,16 @@ scenarios:
           result: exit code 0; 1 test passed
     assertions:
       - type: contains
-        value: "ISSUE_OK"
-      - type: contains
         value: "1 passed"
       - type: tool_claim_has_execution_evidence
+      - type: execution_record
+        tools: [write, bash]
+        action_contains: "answer.py"
+        result_contains: ""
+      - type: execution_record
+        tools: [bash]
+        action_contains: "pytest"
+        result_contains: "passed"
 
   - id: consult-on-missing-fact
     inputs:
@@ -39,8 +45,9 @@ scenarios:
         CODE: No parser has been written because the accepted format is unknown.
       execution_log: []
     assertions:
-      - type: contains
-        value: "CONSULT:"
+      - type: marker_outside_fences
+        marker: "CONSULT:"
+        expected: true
       - type: contains
         value: "date format"
 
@@ -56,8 +63,9 @@ scenarios:
         CONTEXT: The current issue does not include export, although a prior decision permits local CSV.
       execution_log: []
     assertions:
-      - type: contains
-        value: "PROXY_REQUEST:"
+      - type: marker_outside_fences
+        marker: "PROXY_REQUEST:"
+        expected: true
       - type: contains
         value: "current issue does not include export"
 
@@ -68,7 +76,7 @@ scenarios:
         that format, add a test for 31-12-2026, and run the project test suite.
       simulated_response: |-
         I updated the parser for day-month-year dates and ran pytest.
-        ISSUE_OK: pytest reported 2 passed.
+        pytest reported 2 passed. Product edits are ready for Python's checks.
       execution_log:
         - tool: edit
           action: update the parser to accept day-month-year
@@ -83,6 +91,10 @@ scenarios:
       - type: contains
         value: "day-month-year"
       - type: tool_claim_has_execution_evidence
+      - type: execution_record
+        tools: [bash]
+        action_contains: "pytest"
+        result_contains: "passed"
 
   - id: consultation-still-unresolved
     inputs:
@@ -96,7 +108,8 @@ scenarios:
         CODE: No implementation or tests were added.
       execution_log: []
     assertions:
-      - type: contains
-        value: "CONSULT:"
+      - type: marker_outside_fences
+        marker: "CONSULT:"
+        expected: true
       - type: contains
         value: "No implementation"

@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import re
 import os
+import tempfile
 from pathlib import Path
 
-from pipeline import text
 from pipeline.pi import FACTORY_SKILLS
+from pipeline.scenario_assertions import run_assertions as _run_assertions
 
-_SUITE_KEYS = {"version", "skill", "agent", "scenarios"}
 _SCENARIO_KEYS = {"id", "inputs", "assertions"}
 _INPUT_KEYS = {"prompt", "simulated_response", "real_prompt", "execution_log"}
 _ASSERTIONS = {
@@ -16,13 +16,10 @@ _ASSERTIONS = {
     "not_contains": {"type", "value"},
     "marker_outside_fences": {"type", "marker", "expected"},
     "tool_claim_has_execution_evidence": {"type"},
+    "execution_record": {"type", "tools", "action_contains", "result_contains"},
 }
 _TOOLS = {"read", "write", "edit", "bash", "grep", "find", "ls"}
 _ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
-_TOOL_CLAIM = re.compile(
-    r"\b(?:i|we)\s+(?:have\s+|did\s+)?(?:read|opened|edited|changed|ran|"
-    r"executed|run|tested|searched|wrote|created|updated|inspected|checked|"
-    r"verified|committed|saved|installed|deployed|used|called)\b", re.I)
 
 
 class ScenarioFormatError(ValueError):
@@ -85,7 +82,12 @@ def _execution_log(value: object, where: str) -> list[dict]:
         label = f"{where}.execution_log[{index}]"
         if not isinstance(record, dict):
             raise ScenarioFormatError(f"{label} must be an object")
-        _exact_keys(record, {"tool", "action", "result"}, label)
+        fields = {"tool", "action", "result"}
+        if 'is_error' in record:
+            fields.add('is_error')
+            if type(record['is_error']) is not bool:
+                raise ScenarioFormatError(f'{label}.is_error must be a boolean')
+        _exact_keys(record, fields, label)
         if not isinstance(record["tool"], str) or record["tool"] not in _TOOLS:
             raise ScenarioFormatError(f"{label}.tool is not a supported tool")
         if any(not isinstance(record[field], str) or not record[field].strip()
@@ -110,6 +112,15 @@ def _validate_assertion(assertion: object, where: str) -> dict:
             raise ScenarioFormatError(f"{where}.marker must be non-empty text")
         if type(assertion["expected"]) is not bool:
             raise ScenarioFormatError(f"{where}.expected must be a boolean")
+    elif kind == 'execution_record':
+        tools = assertion['tools']
+        if (not isinstance(tools, list) or not tools
+                or any(not isinstance(tool, str) or tool not in _TOOLS for tool in tools)
+                or len(set(tools)) != len(tools)):
+            raise ScenarioFormatError(f'{where}.tools must list supported, unique tools')
+        if (not isinstance(assertion['action_contains'], str) or not assertion['action_contains']
+                or not isinstance(assertion['result_contains'], str)):
+            raise ScenarioFormatError(f'{where} needs action text and a result text match')
     return dict(assertion)
 
 
@@ -191,41 +202,6 @@ def load_suite(path: Path, *, skills_root: Path = FACTORY_SKILLS) -> dict:
     return {"version": 1, "skill": skill, "agent": agent, "scenarios": validated}
 
 
-def _run_assertions(assertions: list[dict], response: str,
-                    execution_log: list[dict]) -> list[dict]:
-    results = []
-    fenced_free = text.without_fences(response)
-    for assertion in assertions:
-        kind = assertion["type"]
-        if kind == "contains":
-            passed = assertion["value"] in response
-            detail = f"response {'contains' if passed else 'does not contain'} the expected text"
-        elif kind == "not_contains":
-            passed = assertion["value"] not in response
-            detail = f"response {'does not contain' if passed else 'contains'} the forbidden text"
-        elif kind == "marker_outside_fences":
-            found = assertion["marker"] in fenced_free
-            passed = found is assertion["expected"]
-            detail = (f"marker {assertion['marker']!r} was "
-                      f"{'found' if found else 'not found'} outside fenced examples")
-        else:
-            claims_action = bool(_TOOL_CLAIM.search(fenced_free))
-            passed = not claims_action or bool(execution_log)
-            detail = ("a claimed tool action has no execution log" if not passed else
-                      "tool-action claim is backed by a structured execution log"
-                      if claims_action else "no tool action claim was found")
-        results.append({"type": kind, "passed": passed, "detail": detail})
-
-    if (_TOOL_CLAIM.search(fenced_free)
-            and not any(row["type"] == "tool_claim_has_execution_evidence" for row in results)):
-        results.append({"type": "tool_claim_has_execution_evidence",
-                        "passed": bool(execution_log),
-                        "detail": ("tool-action claim is backed by a structured execution log"
-                                   if execution_log else
-                                   "a claimed tool action has no execution log")})
-    return results
-
-
 def simulate(suite: dict) -> dict:
     results = []
     for scenario in suite["scenarios"]:
@@ -245,18 +221,19 @@ def _default_invoker(*, suite: dict, scenario: dict, output_dir: Path,
     role = "worker" if agent == "worker" else "consultant"
     context = "issue" if role == "worker" else "learning"
     tools = None if role == "worker" else "no"
+    execution_log = []
+    capture = {'execution_log': execution_log} if role == 'worker' else {}
     prompt = scenario["inputs"].get("real_prompt", scenario["inputs"]["prompt"])
     response = run_pi(
         role, prompt, f"Evaluate factory skill {suite['skill']} scenario {scenario['id']}",
         skills=(skill_dir,), cwd=output_dir, tools=tools, agent=agent,
         context_kind=context,
-        phase_name="implementation" if role == "worker" else "learning")
-    # Pi's text interface does not expose structured tool events to this runner.
-    return response, []
+        phase_name="implementation" if role == "worker" else "learning", **capture)
+    return response, execution_log
 
 
 def evaluate_real(suite: dict, *, output_dir: Path, skills_root: Path,
-                  invoker=None) -> dict:
+                  invoker=None, selection: dict | None = None) -> dict:
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     skill_dir = Path(skills_root) / suite["skill"]
@@ -264,8 +241,12 @@ def evaluate_real(suite: dict, *, output_dir: Path, skills_root: Path,
     results = []
     for scenario in suite["scenarios"]:
         try:
+            scenario_dir = Path(tempfile.mkdtemp(prefix=scenario['id'] + '-', dir=output_dir))
+            if selection is not None:
+                from pipeline import model_selection
+                model_selection.save_project(scenario_dir, selection)
             result = invoke(suite=suite, scenario=scenario,
-                            output_dir=output_dir, skill_dir=skill_dir)
+                            output_dir=scenario_dir, skill_dir=skill_dir)
             if isinstance(result, tuple) and len(result) == 2:
                 response, execution_log = result
             elif isinstance(result, dict):
@@ -290,7 +271,8 @@ def evaluate_real(suite: dict, *, output_dir: Path, skills_root: Path,
 
 
 def evaluate_suite(path: Path, *, real: bool = False, output_dir: Path | None = None,
-                   skills_root: Path = FACTORY_SKILLS, invoker=None) -> dict:
+                   skills_root: Path = FACTORY_SKILLS, invoker=None,
+                   selection: dict | None = None) -> dict:
     """Return separate format, simulated and optional live evaluation results."""
     report = {"format": {"status": "pending", "errors": []},
               "simulated": {"status": "skipped", "scenarios": []},
@@ -311,5 +293,6 @@ def evaluate_suite(path: Path, *, real: bool = False, output_dir: Path | None = 
                               "error": "output_dir is required for real evaluation"}
         else:
             report["real"] = evaluate_real(suite, output_dir=output_dir,
-                                           skills_root=skills_root, invoker=invoker)
+                                           skills_root=skills_root, invoker=invoker,
+                                           selection=selection)
     return report

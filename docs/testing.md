@@ -125,14 +125,31 @@ Run format and simulated checks with `python -m pipeline.evaluate`, passing
 `--output` directory.
 
 Add `--real-skill-scenarios` to invoke the configured Pi model as a separate
-stage. Scenario files use a strict versioned YAML schema and a fixed set of
-assertion types. Simulated and real results are reported independently. A
-response claiming to have used a tool must have a structured execution record;
-Pi text mode currently supplies no such runtime event records, so live
-tool-use claims fail unless a runner explicitly returns them.
+stage. `--models-config` and `--model-selection` also apply to these runs;
+the effective routes are saved with the report and in each scenario directory.
+Every scenario starts in a fresh directory, including after another case fails.
+Scenario files use a strict versioned YAML schema and a fixed set of assertion
+types. Simulated and real results are reported independently.
 
-Token counts and monetary cost are **unknown**, not zero: Pi's text mode does
-not expose those totals. Model-call duration is not provider billing latency.
+Worker scenarios collect Pi JSONL `tool_execution_start`/`tool_execution_end`
+events with matching call IDs, registered tools and explicit outcomes. The raw
+stream stays in the scenario's `.siesta/pi-events-*.jsonl`. Narrated events,
+provider stderr, unfinished calls and failed/truncated answers cannot supply
+execution evidence. Advisory scenarios keep tools disabled.
+
+`marker_outside_fences` uses runtime line-start rules, including Markdown;
+an approval mixed with rejection or a revision request fails the approval check.
+`tool_claim_has_execution_evidence` detects common English action claims and
+requires matching action categories. For explicit requirements use
+`execution_record` with `tools`, `action_contains` and `result_contains`:
+all fields must match one successful event. Failed events remain recorded with
+`is_error: true` and cannot satisfy a success assertion. These checks prove
+recorded execution; textual command/result matches do not prove product
+correctness. Keep independent filesystem, CLI and pytest checks for that.
+
+Token counts and monetary cost are **unknown**, not zero: Siesta does not
+aggregate reliable provider billing totals from these interfaces. Model-call
+duration is not provider billing latency.
 These tiny cases establish observed behavior only, not a general success rate.
 See the [completed cloud evaluation](evaluations/2026-11-02.md) and the
 [agent-routing evaluation](evaluations/2026-11-02-siesta-agents.md), which

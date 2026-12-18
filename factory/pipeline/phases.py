@@ -1218,16 +1218,9 @@ def _saved_review_state(proj: Path, review_id: str) -> dict:
                 or round_['external_approver'] != 'consultant'):
             raise RuntimeError('Saved final review does not require all specialists and the proxy')
         decision = round_.get('external_decision')
-        if decision and decision['approved'] != _proxy_approved(decision['evidence']):
+        if decision and decision['approved'] != text.proxy_approved(decision['evidence']):
             raise RuntimeError('Saved proxy decision differs from its original response')
     return state
-
-
-def _proxy_approved(response: str) -> bool:
-    signals = text.without_fences(response)
-    return bool(text.APPROVED.search(signals)
-                and not text.REJECTED.search(signals)
-                and not text.NEEDS_REVISION.search(signals))
 
 
 def review_approval(proj: Path) -> dict | None:
@@ -1492,7 +1485,7 @@ def review(proj: Path, kb: Graph) -> None:
                 session.finish_external_call()
             kb.node("proxy_decision", "Proxy review approval", proxy_out)
             session.record_external_decision(
-                "consultant", approved=_proxy_approved(proxy_out),
+                "consultant", approved=text.proxy_approved(proxy_out),
                 evidence=proxy_out or "Proxy returned no approval decision.")
             review_inputs.require_unchanged(session, version,
                 _review_version(proj, _review_configuration(proj)))

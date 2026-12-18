@@ -12,6 +12,10 @@ without an execution record fails the tool-evidence assertion.
 The factory tests also create a temporary project, run a real pytest process,
 and inspect the passing test ID persisted by Python. The end-to-end recovery
 tests run the pipeline against real Git and project tests, then check that the
-worker did not rewrite the specification or issue plan. Pi text output does not
-expose structured tool events, so live skill evaluation cannot by itself prove
-that a worker executed its claimed commands.
+worker did not rewrite the specification or issue plan. Add
+`--real-skill-scenarios` to collect native Pi tool events in a fresh directory
+for each case. `execution_record` checks require successful file and pytest
+actions; protocol handoffs use line-start markers outside fences. Raw JSONL
+evidence is retained under each case's `.siesta/` directory. Real commands and
+their results still need independent product checks; prose and command-name
+matches alone do not prove the implementation is correct.
