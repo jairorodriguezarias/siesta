@@ -359,6 +359,8 @@ fijadas y propuestas a skills no autorizadas.
 ## Issue #9: Ejecutar escenarios de prueba de skills
 
 **Estado:** Done
+**Cotejo actual (2026-12-18):** esquema, etapas, eventos nativos, aislamiento y
+rutas efectivos validados; ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #1.
 
 Añadir lector y ejecutor de `test_scenarios.yaml`, integrado con la evaluación
@@ -391,6 +393,8 @@ ejecutar sin hacerlo y escenario válido.
 ## Issue #10: Probar el protocolo de aprobación
 
 **Estado:** Done
+**Cotejo actual (2026-12-18):** protocolo/contexto comprobados y cuatro
+respuestas reales reevaluadas; ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #9.
 
 Añadir `TEST.md` y escenarios ejecutables para `human-proxy`.
@@ -422,6 +426,8 @@ Añadir `TEST.md` y escenarios ejecutables para `human-proxy`.
 ## Issue #11: Probar el ejecutor de issues
 
 **Estado:** Done
+**Cotejo actual (2026-12-18):** eventos reales, handoffs y comprobaciones
+externas; ver [auditoría de cierre](completion-audit.md) y sus límites.
 **Dependencias:** #5, #9.
 
 Añadir el paquete de pruebas de `issue-executor`.
@@ -454,7 +460,10 @@ temporal.
 
 ## Issue #12: Probar el aprendizaje y sus propuestas
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** la evaluación real muestra aserciones demasiado
+ligadas a redacción literal. Falta alinear el contrato de escenarios y validar
+propuestas por su comportamiento; ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #8–#9.
 
 Añadir el paquete de pruebas de `factory-learner`.

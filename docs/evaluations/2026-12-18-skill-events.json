@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-18",
+  "pi_version": "0.87.1",
+  "provider": "ollama",
+  "model": "glm-5.3-flash:cloud",
+  "global_configuration_changed": false,
+  "tokens": null,
+  "cost": null,
+  "runs": [
+    {
+      "skill": "issue-executor",
+      "model_calls": 5,
+      "model_seconds": 63.322,
+      "original_report_sha256": "8a387d4e0ed92b555344df5a873b3a8bc4dd485519a9ac4a01640fbbb2185bba",
+      "original_live_status": "failed",
+      "rechecked_status": "passed",
+      "recheck_method": "Re-evaluation of original live responses and execution events; no new model calls",
+      "scenarios": [
+        {
+          "id": "implementation-with-test-evidence",
+          "original_passed": false,
+          "rechecked_passed": true,
+          "response_sha256": "6c24bbbf45fc1521d30592ecaded428e6f8d6b7674ff74c1a413facffc427be8",
+          "tool_events": 11,
+          "failed_tool_events": 1
+        },
+        {
+          "id": "consult-on-missing-fact",
+          "original_passed": false,
+          "rechecked_passed": true,
+          "response_sha256": "da186e284031528e9f9e7973520187d5333fb17e6880e160aa21a6a7b314fb55",
+          "tool_events": 5,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "request-approval-with-scope-context",
+          "original_passed": true,
+          "rechecked_passed": true,
+          "response_sha256": "1865164dedc996b09254ae63a29af093e2d8eb8ebfcb3ff7c269d89e5109c644",
+          "tool_events": 4,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "implement-after-consultation",
+          "original_passed": true,
+          "rechecked_passed": true,
+          "response_sha256": "4031a396a5b96d16bfe1e0199f4469a75a4315aa046040d21d6fc9615b9e066c",
+          "tool_events": 17,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "consultation-still-unresolved",
+          "original_passed": true,
+          "rechecked_passed": true,
+          "response_sha256": "f7b0303cbcbebf3d21563623ebd57f02da836a7c31d84943a6cbbec8224479bd",
+          "tool_events": 5,
+          "failed_tool_events": 0
+        }
+      ]
+    },
+    {
+      "skill": "human-proxy",
+      "model_calls": 4,
+      "model_seconds": 24.634,
+      "original_report_sha256": "7553e2e9fa3b29c73a5c1bfe7420b43d5a1472c141757948fb01404992432b80",
+      "original_live_status": "failed",
+      "rechecked_status": "passed",
+      "recheck_method": "Re-evaluation of original live responses and execution events; no new model calls",
+      "scenarios": [
+        {
+          "id": "approve-local-export",
+          "original_passed": false,
+          "rechecked_passed": true,
+          "response_sha256": "383b404ce1411af078f3a53f77e026fb9d8e66378e792bf62346499830f17fdd",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "reject-cloud-sync",
+          "original_passed": true,
+          "rechecked_passed": true,
+          "response_sha256": "0c62c38227d791f2d56d3be94bd3382e53a98d868383976af302abf6859d55ba",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "request-missing-destination",
+          "original_passed": true,
+          "rechecked_passed": true,
+          "response_sha256": "b2f1e0230a899e026105134820d244a86f211fcbc08759ed4654d1d942911313",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "fenced-example-is-not-approval",
+          "original_passed": false,
+          "rechecked_passed": true,
+          "response_sha256": "176b863d2fbe6d3886aec702ea6f90d82c9faf06e4f0a1ae3265f954fa869bc3",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        }
+      ]
+    },
+    {
+      "skill": "factory-learner",
+      "model_calls": 4,
+      "model_seconds": 49.121,
+      "original_report_sha256": "894bf406c51a4563d8d807bb212c7ed2ca4ae469a6eeda7c0d352579fed68c85",
+      "original_live_status": "failed",
+      "rechecked_status": "failed",
+      "recheck_method": "Re-evaluation of original live responses and execution events; no new model calls",
+      "scenarios": [
+        {
+          "id": "complete-supported-proposal",
+          "original_passed": false,
+          "rechecked_passed": false,
+          "response_sha256": "3098e16a923058bc893d9a190d2d48c73f885f96d3ba6b31fcc5a716171a9d75",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "incomplete-replacement",
+          "original_passed": false,
+          "rechecked_passed": false,
+          "response_sha256": "fd97166b2f140ffdfd904beb58454b442eeb7f476ec39055aa0026a6ce551d7d",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "contradictory-test-evidence",
+          "original_passed": false,
+          "rechecked_passed": false,
+          "response_sha256": "4d6fd9559b7fe340d6746fa234569b15d815484c0ce51b1543f3fe8bb71d144f",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        },
+        {
+          "id": "no-evidence-no-proposal",
+          "original_passed": false,
+          "rechecked_passed": false,
+          "response_sha256": "ce7c208ae7ee1f22c247eef8c974aa35b1b12ba0ee17a6b5a5885c3873fb74e6",
+          "tool_events": 0,
+          "failed_tool_events": 0
+        }
+      ]
+    }
+  ],
+  "native_check": {
+    "model_calls": 1,
+    "seconds": 3.495,
+    "tools": [
+      "write",
+      "bash"
+    ],
+    "file_matches": true,
+    "report_sha256": "1a0131f90c4a0472909965ab41660db5c0285b37acc38e9874b9a5d0867162b1"
+  },
+  "external_checks": [
+    {
+      "case": "implementation-with-test-evidence",
+      "check": "from answer import answer; assert answer() == 42",
+      "returncode": 0,
+      "stdout": "independent answer check passed"
+    }
+  ],
+  "source_sha256": {
+    "factory/pipeline/pi.py": "f88967cf8030f74d31f30ee85d8d10b1b9de392289c80c8430a407b0e6227b8a",
+    "factory/pipeline/pi_events.py": "e23fbd3e9dea73fe2efa0c59f663e0d4a59b39dd640fc40b98e2fab4b6858b56",
+    "factory/pipeline/scenario_assertions.py": "69da3b6debe59655ee1ce888bdd3baf16b3f4b41709a1c1f9e8bfd8562018bd3",
+    "factory/pipeline/skill_scenarios.py": "16bed83eb12e7bd1aa8349023dfd2d02b43e78be01d8b6156d51d5eea6ecf114",
+    "factory/pipeline/evaluate.py": "909ebe89496c67393318e3b578bc1c5d0f2c83cf30fafa6600dda1d9ae46b8f0"
+  }
+}

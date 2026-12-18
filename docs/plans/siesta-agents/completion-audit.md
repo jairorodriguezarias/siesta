@@ -16,10 +16,10 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
-| I09 | `skill_scenarios.py`, `evaluate.py`, sus tests | Implementación y pruebas existentes; pendiente cotejo completo. |
-| I10 | Escenarios y `TEST.md` de `human-proxy` | Artefactos existentes; pendiente cotejo completo. |
-| I11 | Escenarios y `TEST.md` de `issue-executor` | Artefactos existentes; pendiente cotejo completo. |
-| I12 | Escenarios y `TEST.md` de `factory-learner` | Artefactos existentes; pendiente cotejo completo. |
+| I09 | `skill_scenarios.py`, `scenario_assertions.py`, `pi_events.py`, `evaluate.py` y tests independientes | Cotejo completo del lector/ejecutor: esquema estricto, etapas separadas, registros nativos, aislamiento y rutas reales. Ver límites de aserciones y evaluación más abajo. |
+| I10 | Escenarios y `TEST.md` de `human-proxy`, tests de protocolo/contexto | Cotejo completo: decisiones, ambigüedad, ejemplos y contexto; cuatro respuestas reales pasan al reevaluarlas con las comprobaciones corregidas. |
+| I11 | Escenarios y `TEST.md` de `issue-executor`, recuperación y pytest real | Cotejo completo del paquete: implementación/handoffs, evidencia nativa y protección documental en integración. Cinco respuestas reales pasan al reevaluarlas; no prueba corrección arbitraria de modelos. |
+| I12 | Escenarios y `TEST.md` de `factory-learner` | Reabierta: cuatro casos reales fallan comprobaciones ligadas a redacción literal; falta alinear el contrato y validar propuestas por su comportamiento. |
 | I13 | `skill_reviews.py`, `skill_activation.py`, tests de política y activación | Cotejo completo: política común, escenarios con evidencia, activación atómica y conservación de límites/versiones. Suite integral actual de 605 tests aprobada; ver criterios y límites del incremento. |
 | I14 | `model_catalog.py`, `ollama_profile.py`, tests de catálogo, evidencia y HTTP | Cotejo completo: identidad, ámbito de validación y endpoint efectivo. Suite integral de 638 tests, navegador y consulta nativa aprobados; inferencia real separada en I17. |
 | I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Cotejo completo: rutas, herencia, reanudación, transacciones y bloqueo de controles. Suite integral de 638 tests y navegador aprobados, incluido estado de validación y cloud directo. |
@@ -614,10 +614,70 @@ Validación del incremento (2026-12-18):
 I03–I05, I16 e I17 siguen abiertos para el cotejo restante; las llamadas de
 modelo fueron controladas y no hubo inferencia real.
 
+## Incremento: escenarios con evidencia nativa y rutas efectivas
+
+La auditoría de I09–I12 encontró aprobación por substring, registros de una
+herramienta utilizados para justificar otra acción, directorio compartido entre
+casos y opciones de modelos ignoradas por la rama de escenarios de la CLI.
+La captura anterior usaba texto de Pi y nunca obtenía sus eventos de ejecución.
+
+- El lector mantiene el esquema YAML estricto y la importación de PyYAML solo
+  al evaluar escenarios. Formato, simulación y ejecución real conservan sus
+  resultados separados; errores de formato omiten las etapas posteriores.
+- `scenario_assertions.py` comparte el protocolo de aprobación con runtime.
+  Solo cuentan marcadores al inicio de línea, fuera de ejemplos. Los rechazos
+  y peticiones de revisión vetan una aprobación contradictoria.
+- `execution_record` exige herramienta, acción y resultado en el mismo evento
+  exitoso. `tool_claim_has_execution_evidence` comprueba categorías de acciones
+  comunes en inglés; no sustituye la verificación del producto ni interpreta
+  el significado de cualquier comando o texto en lenguaje natural.
+- El wrapper único `run_pi` conserva su interfaz de texto y añade una captura
+  opcional JSONL para escenarios worker. Correlaciona inicio/fin por ID, aplica
+  los permisos fijados antes de llamar y rechaza respuestas truncadas, errores,
+  llamadas incompletas y reintentos sin respuesta final nueva. Los eventos
+  narrados y stderr no sirven de evidencia. El stream original queda en `.siesta/`.
+- Cada caso tiene un directorio nuevo y rutas guardadas de fase/agente. La CLI
+  valida y utiliza `--models-config`/`--model-selection` sin cambiar los defaults
+  globales. La activación de skills conserva su presupuesto y versiones fijadas.
+- Los paquetes del proxy y ejecutor ahora usan el protocolo real. No exigen
+  `ISSUE_OK`, inexistente en el contrato de la skill, ni palabras adicionales
+  alrededor de los identificadores de decisiones. Las consultas que describen
+  ausencia de tests y las citas de resultados ajenos no afirman ejecución propia.
+
+Las reproducciones independientes pasan de rojo a verde: 37 casos de escenarios
+y rutas, y 28 del transporte/eventos de Pi. Incluyen permisos, errores, Unicode
+en JSONL, resultados de herramientas fallidas, pérdida de respuesta entre
+reintentos y aislamiento tras un escenario fallido. Las pruebas existentes de
+recuperación comprueban que una narración no completa una issue, que Python
+registra pytest real y que `spec.md`/`issues.md` conservan sus bytes.
+
+La evaluación con Pi 0.87.1 y el perfil existente `glm-5.3-flash:cloud` ejecutó
+14 llamadas: comprobación nativa, cinco escenarios worker, cuatro proxy y cuatro
+learner. Los registros originales se preservan y sus hashes se documentan en
+[la evaluación de skills](../../evaluations/2026-12-18-skill-events.md).
+Tras corregir los falsos negativos del harness, la reevaluación de esas mismas
+respuestas pasa 5/5 worker y 4/4 proxy; no se presenta como otra inferencia.
+Un import externo confirmó `answer() == 42`. Los cuatro escenarios learner
+siguen fallidos y no acreditan activación. No se modificaron skills activas
+por aprendizaje ni se ejecutó un proyecto integral local/cloud/mixto en este incremento.
+
+Validación final del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 820 tests,
+  225.599 segundos, exit 0. Las ejecuciones intermedias se detuvieron mientras
+  se incorporaban regresiones derivadas de las evaluaciones reales; esta pasada
+  corresponde al código y los 65 tests nuevos finales.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador.
+- Revisiones independientes, `bash -n factory/bin/siesta.sh` y
+  `git diff --check`: aprobados.
+
+I12, las revisiones restantes e I17 siguen abiertos.
+
 ## Siguientes pasos de cierre
 
 1. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
-2. Completar el cotejo de I07 e I09–I12.
+2. Completar el cotejo de I07 y alinear/validar los escenarios learner de I12.
 3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones
    en los consumidores reales, además de los tests del motor aislado.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;
