@@ -15,8 +15,9 @@ los cambios grandes en incrementos funcionales.
   dentro del alcance autorizado.
 - **Aprendizaje:** activación automática después de revisión y validación,
   únicamente para futuras ejecuciones.
-- **Entrega:** incrementos revisados sobre `development`, con estado,
-  dependencias, criterios de aceptación y evidencia de validación.
+- **Entrega:** incrementos revisados con estado, dependencias, criterios de
+  aceptación y evidencia. La instrucción posterior del usuario trasladó la
+  entrega a `main`.
 
 ## Interfaces y reglas compartidas
 
@@ -46,13 +47,15 @@ los cambios grandes en incrementos funcionales.
    aprendizaje.
 4. I16 → I17: estado, presupuestos, compatibilidad y validación integral.
 
-Las issues y su evidencia están en [issues.md](issues.md). El estado inicial
-queda registrado allí; cada issue se cierra solo con evidencia comprobable.
+Las issues y su evidencia están en [issues.md](issues.md). La
+[auditoría de cierre](completion-audit.md) registra carencias detectadas al
+contrastar el cierre histórico con el código actual. Cada issue se cierra solo
+con evidencia comprobable.
 
 ## Validación prevista
 
 - Suite Python: `python -B -m unittest discover -s tests -v` desde `factory`.
-- Snake: `node --test tests/test_snake.mjs` desde el repositorio.
+- Snake: `node --test factory/tests/test_snake.mjs` desde el repositorio.
 - Navegador: `node tests/web_smoke.mjs` desde `factory`.
 - Las evaluaciones con modelos reales se documentan separadas de las pruebas
   simuladas, con modelo, configuración, duración, resultado y limitaciones.

@@ -3,8 +3,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from pipeline import intent_review
+from pipeline import intent_review, model_selection
 from pipeline.kb import Graph
 
 
@@ -18,6 +19,93 @@ class IntentReview(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.project = Path(self.temp.name)
         self.kb = Graph(self.project / "kb/graph.json")
+
+    def review(self, critic):
+        return intent_review.review_intent(
+            self.project, 'Build a timer', '', 'A timer.', False, self.kb,
+            explicit_answers=[], run_pi=critic)
+
+    def test_failed_reviewer_cannot_gain_retries_by_resuming(self):
+        critic = Mock(return_value='invalid')
+        for _ in range(3):
+            with self.assertRaises(intent_review.IntentReviewError):
+                self.review(critic)
+        self.assertEqual(critic.call_count, 2)
+        self.assertEqual(len(self.kb.query(type_='blocker')), 1)
+
+    def test_interrupted_attempt_spends_retry_and_preserves_evidence(self):
+        critic = Mock(side_effect=[KeyboardInterrupt(), report('pass', changes=[], unresolved=[])])
+        with self.assertRaises(KeyboardInterrupt):
+            self.review(critic)
+        path = self.project / '.siesta/intent-review.json'
+        self.assertEqual(json.loads(path.read_text())['attempts'][0]['status'], 'running')
+        self.assertEqual(self.review(critic), 'A timer.')
+        saved = json.loads(path.read_text())
+        self.assertEqual([a['status'] for a in saved['attempts']], ['failed', 'valid'])
+        self.assertEqual(self.review(critic), 'A timer.')
+        self.assertEqual(critic.call_count, 2)
+
+    def test_cached_approval_is_invalidated_by_model_route_change(self):
+        critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
+        self.review(critic)
+        self.review(critic)
+        self.assertEqual(critic.call_count, 1)
+        defaults = {role: {'provider': 'ollama', 'model': 'default'}
+                    for role in ('planner', 'worker', 'consultant')}
+        selected = model_selection.normalize_selection({'phases': {
+            'intent_review': {'provider': 'ollama', 'model': 'changed'}}}, role_defaults=defaults)
+        model_selection.save_project(self.project, selected)
+        self.review(critic)
+        self.assertEqual(critic.call_count, 2)
+        self.assertEqual(len(list((self.project / '.siesta/intent-review-history').glob('*.json'))), 1)
+
+    def test_corrupt_resume_record_fails_without_a_model_call(self):
+        folder = self.project / '.siesta'
+        folder.mkdir()
+        (folder / 'intent-review.json').write_text('{broken')
+        critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
+        with self.assertRaises(intent_review.IntentReviewError):
+            self.review(critic)
+        critic.assert_not_called()
+
+    def test_two_interrupted_calls_exhaust_the_same_retry_budget(self):
+        critic = Mock(side_effect=KeyboardInterrupt())
+        for _ in range(2):
+            with self.assertRaises(KeyboardInterrupt):
+                self.review(critic)
+        with self.assertRaisesRegex(intent_review.IntentReviewError, 'interrupted'):
+            self.review(critic)
+        self.assertEqual(critic.call_count, 2)
+
+    def test_legacy_evidence_is_archived_before_revalidation(self):
+        folder = self.project / '.siesta'
+        folder.mkdir()
+        legacy = {'version': 1, 'status': 'pass', 'attempts': []}
+        (folder / 'intent-review.json').write_text(json.dumps(legacy))
+        critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
+        self.review(critic)
+        critic.assert_called_once()
+        archives = list((folder / 'intent-review-history').glob('*.json'))
+        self.assertEqual(len(archives), 1)
+        self.assertEqual(json.loads(archives[0].read_text()), legacy)
+
+    def test_new_explicit_answer_invalidates_cached_decision(self):
+        critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
+        self.review(critic)
+        intent_review.review_intent(self.project, 'Build a timer', '', 'A timer.',
+            False, self.kb, explicit_answers=['Keep it offline'], run_pi=critic)
+        self.assertEqual(critic.call_count, 2)
+
+    def test_changed_definition_or_instructions_requires_new_review(self):
+        critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
+        self.review(critic)
+        with patch('pipeline.agents.load_definition', return_value='Changed critic definition'):
+            self.review(critic)
+        self.review(critic)
+        self.assertEqual(critic.call_count, 3)
+        with patch.object(intent_review, 'PROMPT', intent_review.PROMPT + '\nCheck omissions.'):
+            self.review(critic)
+        self.assertEqual(critic.call_count, 4)
 
     def test_pass_keeps_candidate_and_preserves_interactive_confirmation(self):
         calls = []

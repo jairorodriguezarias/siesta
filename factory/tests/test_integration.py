@@ -473,6 +473,13 @@ class PipelineRun(unittest.TestCase):
         self.assertIn("Intent review needs user decision", self.types(self.kb(), "blocker"))
         audit = json.loads((self.proj() / ".siesta/intent-review.json").read_text())
         self.assertEqual(audit["status"], "blocked")
+        calls = self.log_count('Agent identity: intent-critic')
+        resumed = self.siesta('--auto', self.idea, scenario='intent_review_blocked')
+        self.assertEqual(resumed.returncode, 1, resumed.stderr[-3000:])
+        self.assertEqual(self.log_count('Agent identity: intent-critic'), calls)
+        self.assertFalse((self.proj() / 'spec.md').exists())
+        self.assertEqual(self.types(self.kb(), 'blocker').count(
+            'Intent review needs user decision'), 1)
 
     def test_consult_blocks_issue_after_failed_resolution(self):
         result = self.siesta("--auto", self.idea, scenario="always_consult")

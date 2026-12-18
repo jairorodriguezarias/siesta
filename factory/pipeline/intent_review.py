@@ -1,8 +1,11 @@
 """Independent comparison of a candidate intent with user-provided evidence."""
+import hashlib
 import json
 from pathlib import Path
 
 from pipeline.files import evidence_dir
+
+MAX_ATTEMPTS = 2
 
 
 class IntentReviewError(RuntimeError):
@@ -173,6 +176,54 @@ def _save(path: Path, value: dict) -> None:
     temporary.replace(path)
 
 
+def _fingerprint(project: Path, inputs: dict) -> str:
+    from pipeline import agents, model_selection
+    from pipeline.pi import ROLE
+    agent = agents.get_agent('intent-critic', model_role='consultant',
+                             context_kind='intent_review')
+    selection = model_selection.load_project(project) or model_selection.normalize_selection(
+        {}, role_defaults=ROLE)
+    configuration = {
+        'definition': agents.load_definition(agent), 'response_format': agent.response_format,
+        'tools': agent.allowed_tools, 'contexts': agent.allowed_contexts,
+        'route': model_selection.resolve_route(selection, 'intent_review', agent.id, agent.model_role),
+        'prompt': PROMPT, 'protocol_version': 2, 'max_attempts': MAX_ATTEMPTS,
+    }
+    return hashlib.sha256(json.dumps([inputs, configuration], sort_keys=True).encode()).hexdigest()
+
+
+def _resume_record(path: Path, inputs: dict, fingerprint: str) -> dict:
+    if path.is_symlink():
+        raise IntentReviewError('intent review evidence path cannot be a symlink')
+    if path.exists():
+        try:
+            saved = json.loads(path.read_text(), object_pairs_hook=_unique_object)
+            if not isinstance(saved, dict):
+                raise ValueError('expected an object')
+            if saved.get('fingerprint') == fingerprint:
+                attempts = saved.get('attempts')
+                if (not isinstance(attempts, list) or len(attempts) > MAX_ATTEMPTS
+                        or any(not isinstance(a, dict) or a.get('number') != i + 1
+                               or a.get('status') not in ('running', 'failed', 'valid')
+                               for i, a in enumerate(attempts))):
+                    raise ValueError('invalid attempts')
+                return saved
+        except (OSError, ValueError) as exc:
+            raise IntentReviewError('cannot read saved intent review') from exc
+        # Changed inputs/configuration and pre-fingerprint records need a new
+        # review; retain the complete earlier evidence for inspection.
+        digest = hashlib.sha256(json.dumps(saved, sort_keys=True).encode()).hexdigest()
+        _save(path.parent / 'intent-review-history' / f'{digest}.json', saved)
+    return {'version': 1, 'status': 'reviewing', 'fingerprint': fingerprint,
+            **inputs, 'attempts': []}
+
+
+def _record_blocker(path: Path, record: dict, kb, summary: str) -> None:
+    if not record.get('blocker_id'):
+        record['blocker_id'] = kb.node('blocker', summary, json.dumps(record, sort_keys=True))
+    _save(path, record)
+
+
 def review_intent(project: Path, original: str, transcript: str, candidate: str,
                   human_confirmed: bool, kb, *, explicit_answers: list[str],
                   run_pi) -> str:
@@ -193,9 +244,22 @@ def review_intent(project: Path, original: str, transcript: str, candidate: str,
         transcript=transcript or "(none)",
         candidate=candidate,
     )
-    attempts = []
+    inputs = {'human_confirmed': human_confirmed, 'original_request': original,
+              'explicit_answers': answers, 'transcript': transcript,
+              'candidate_before': candidate}
+    record = _resume_record(path, inputs, _fingerprint(project, inputs))
+    attempts = record['attempts']
     validated = None
-    for attempt in range(2):
+    if attempts and attempts[-1]['status'] == 'valid':
+        validated = validate_report(attempts[-1]['response'], original=original,
+                                    explicit_answers=answers, current_candidate=candidate)
+    elif attempts and attempts[-1]['status'] == 'running':
+        attempts[-1].update(status='failed', error='intent review interrupted before resume')
+    _save(path, record)
+    while validated is None and len(attempts) < MAX_ATTEMPTS:
+        attempt = {'number': len(attempts) + 1, 'status': 'running'}
+        attempts.append(attempt)
+        _save(path, record)
         raw = ""
         try:
             raw = run_pi(
@@ -207,37 +271,23 @@ def review_intent(project: Path, original: str, transcript: str, candidate: str,
             validated = validate_report(raw, original=original,
                                         explicit_answers=answers,
                                         current_candidate=candidate)
-            attempts.append({"number": attempt + 1, "status": "valid",
-                             "response": raw})
-            break
+            attempt.update(status='valid', response=raw)
         except Exception as exc:
-            attempts.append({"number": attempt + 1, "status": "failed",
-                             "error": str(exc)[:2000],
-                             "response": raw if "raw" in locals() and isinstance(raw, str) else ""})
-            raw = None
+            attempt.update(status='failed', error=str(exc)[:2000],
+                           response=raw if isinstance(raw, str) else '')
+        _save(path, record)
 
     if validated is None:
-        record = {"version": 1, "status": "invalid", "human_confirmed": human_confirmed,
-                  "original_request": original, "explicit_answers": answers,
-                  "transcript": transcript, "candidate_before": candidate,
-                  "attempts": attempts}
-        _save(path, record)
-        detail = json.dumps(record, sort_keys=True)
-        kb.node("blocker", "Intent review failed", detail)
+        record['status'] = 'invalid'
+        _record_blocker(path, record, kb, 'Intent review failed')
         failure = attempts[-1]["error"] if attempts else "no answer"
         raise IntentReviewError(f"intent critic failed to produce a valid report: {failure}")
 
-    record = {"version": 1, "status": validated["verdict"],
-              "human_confirmed": human_confirmed,
-              "original_request": original, "explicit_answers": answers,
-              "transcript": transcript, "candidate_before": candidate,
-              "candidate_after": validated["candidate"],
-              "changes": validated["changes"],
-              "unresolved": validated["unresolved"], "attempts": attempts}
+    record.update(status=validated['verdict'], candidate_after=validated['candidate'],
+                  changes=validated['changes'], unresolved=validated['unresolved'])
     _save(path, record)
     if validated["verdict"] == "blocked":
-        detail = json.dumps(record, indent=2, sort_keys=True)
-        kb.node("blocker", "Intent review needs user decision", detail)
+        _record_blocker(path, record, kb, 'Intent review needs user decision')
         questions = "; ".join(item["question"] for item in validated["unresolved"])
         raise IntentDecisionRequired(questions)
     return validated["candidate"]

@@ -200,7 +200,9 @@ recuperación de archivos y reanudación sin commits duplicados.
 
 ## Issue #6: Revisar la intención al finalizar la entrevista
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+
 **Dependencias:** #3.
 
 Añadir un crítico que compare la intención candidata con la petición original y
@@ -240,7 +242,9 @@ cierre autónomo bloqueado.
 
 ## Issue #7: Ampliar la revisión del diseño y reparar el plan
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+
 **Dependencias:** #3, #6.
 
 Reunir comprensión, crítica de simplicidad y preparación para implementar.
@@ -531,7 +535,9 @@ factory/tests/web_smoke.mjs`, exit 0.
 
 ## Issue #16: Mostrar agentes, revisiones y consumo de ejecución
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+
 **Dependencias:** #3, #15.
 
 Ampliar estado del pipeline y ventana de actividad.
@@ -562,7 +568,9 @@ exit 0.
 
 ## Issue #17: Compatibilidad, validación integral y documentación
 
-**Estado:** Done
+**Estado:** In progress
+**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+
 **Dependencias:** #1–#16.
 
 Completar migración de proyectos existentes, evaluaciones y documentación.

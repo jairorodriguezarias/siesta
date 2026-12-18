@@ -117,6 +117,15 @@ answer. Python validates the strict report and saves it in
 KB blocker and stops before specification generation. Interactive confirmation
 is retained as interview evidence.
 
+Each critic attempt is saved before invocation. Interrupted attempts spend the
+same two-attempt allowance; restarting identical inputs cannot reset it. A valid
+saved report is reused only for the same request, explicit answers, transcript,
+candidate, agent definition, prompt contract and effective model route. Changed
+inputs or configuration trigger revalidation while preserving the previous
+record under `.siesta/intent-review-history/`. Unreadable evidence blocks the
+review instead of silently granting new attempts. Records from before this
+fingerprint contract are archived and revalidated once.
+
 ## Design review and repair
 
 Before implementation, three tool-free agents independently check
