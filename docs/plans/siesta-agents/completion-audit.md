@@ -10,9 +10,9 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `test_reviews.py`, `test_review_budget.py` | Los consumidores conocidos usan el motor común; pendiente cotejo final de todos sus contratos. |
-| I04 | Revisión final en `phases.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
-| I05 | `issue_reviews.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
+| I03 | `reviews.py`, `review_evidence.py`, pruebas de política/evidencia | Reabierta: validación de evidencia reforzada; contraevidencia independiente disponible en el motor pero sin invocación desde reparaciones reales. |
+| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding | Reabierta: el gate comprueba contenido y configuración; falta invalidar el checkpoint CLI al cambiar definiciones y completar el cotejo. |
+| I05 | `issue_reviews.py`, pruebas de recuperación/binding | Reabierta: evidencia y cambios durante revisión cubiertos; integración de disputas y recuperación/tiempo activo siguen pendientes. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
@@ -440,6 +440,62 @@ de shell ni la capacidad de terminar un producto. Los perfiles con comandos de
 credenciales o autenticación no resoluble por el catálogo quedan explícitamente
 pendientes; no se ejecutan comandos al leer el catálogo. Las evaluaciones reales
 de proyectos local, cloud y mixto siguen dentro de I17.
+
+## Incremento: evidencia y contenido de las aprobaciones de código
+
+La auditoría de I03–I05 reprodujo aprobaciones sin respuesta original, sin todos
+los especialistas o sin decisión positiva del proxy. También detectó cambios
+de código o configuración durante llamadas que conservaban la aprobación,
+sesiones borradas que reiniciaban límites y una huella del proxy calculada con
+la skill activa en lugar del snapshot usado por el proyecto.
+
+`review_evidence.py` valida respuestas originales contra informes, rondas limpias
+de la misma versión, decisiones externas, comprobaciones de reparaciones y
+consumo registrado. El índice común conserva los IDs creados y bloquea si falta
+una sesión. La revisión final también bloquea si desaparece su registro activo.
+La migración usa esta validación común; conserva el carácter histórico de las
+issues completadas, sin exigir que el producto siga idéntico después de otras issues.
+
+`review_inputs.py` unifica las instrucciones, permisos, rutas de revisión y
+reparación, política y skills fijadas. La revisión final incluye intención y
+decisiones del proxy; la huella de Git incorpora modos ejecutables y destinos
+de enlaces. Ambos puntos de entrada comprueban cambios después de cada llamada;
+un cambio externo se conserva y bloquea la aprobación. Cambiar una skill activa
+no cambia las instrucciones fijadas de un proyecto ya iniciado.
+
+El agente independiente escribió 28 casos de vinculación, incluidos los dos
+defectos que encontró al revisar la primera corrección: migración con evidencia
+dañada y renovación de presupuesto al borrar el registro final. Los 28 pasan.
+Diez tests adicionales comprueban evidencia, presupuestos y estructuras inválidas;
+los cinco de migración usan snapshots e informes reales del motor. La revisión
+independiente posterior aprobó esos 43 casos y no encontró otro bloqueo concreto
+en este incremento. Los 70 tests de revisión también pasan en conjunto.
+
+La primera suite integral ejecutó 676 tests en 166.195 segundos y encontró dos
+expectativas antiguas de caché: retroceder manualmente un checkpoint o borrar
+su estado reutilizaba una aprobación anterior al registro de finalización.
+Ese registro es una decisión incluida en el contexto del proxy y ahora exige
+nueva revisión si se vuelve a abrir el gate. Se actualizaron ambos tests para
+exigir las dos revisiones, conservar la verificación y comprobar que ninguna
+issue se reimplementa. Los dos casos pasan por separado; no hizo falta otro
+cambio de producción.
+
+Validación final del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 676 tests,
+  167.027 segundos, exit 0, con ambas expectativas de caché actualizadas.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado; incluye entrevista, rutas,
+  reanudación, gestión de proyectos, parada, Snake y móvil, sin errores de navegador.
+- Revisión independiente, `bash -n factory/bin/siesta.sh` y `git diff --check`:
+  aprobados. No se invocaron modelos reales en este incremento.
+
+I03–I05 quedan explícitamente `In progress`. Sigue pendiente conectar la
+contraevidencia del autor con adjudicaciones reales, invalidar el checkpoint
+CLI por cambios en definiciones e igualar la recuperación del tiempo activo de
+llamadas interrumpidas. Estas limitaciones también constan en la política de
+revisión. Este incremento no cierra el objetivo completo ni sustituye las
+evaluaciones reales de I17.
 
 ## Siguientes pasos de cierre
 

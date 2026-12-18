@@ -3,6 +3,13 @@
 The shared persistence and policy layer is pipeline.reviews.ReviewSession.
 It stores state in .siesta/reviews/<review-id>.json; the ignored evidence
 survives project resumes and does not enter product source prompts.
+`.siesta/review-index.json` records created sessions. A missing registered
+session or final-review pointer blocks resume rather than granting a new
+budget. Preserve these files together when backing up or restoring evidence.
+Reopening a session validates its original responses, required specialist and
+proxy decisions, repair checks, clean versions and recorded call consumption.
+Incomplete or inconsistent evidence cannot supply a cached approval, including
+during migration of historical completed issues.
 
 ## Reviewer report
 
@@ -56,12 +63,16 @@ resume. Reviewer attempts, retries, worker repair calls, proxy calls and
 adjudications all spend calls. Active time is measured around those calls;
 waiting for user input or between runs does not spend active minutes. When a
 limit is exhausted, the review blocks. Token and cost data remain unknown when
-Pi does not supply trustworthy totals.
+Pi does not supply trustworthy totals. Interrupted issue/final-review calls
+still need the same active-time recovery used by intent, design and skill
+reviews; their current accounting may omit time spent before interruption.
 
-An author may attach counterevidence to a finding. It cannot dismiss the
-finding: an independent adjudicator must record an evidence-based upheld or
+The common ledger can attach author counterevidence to a finding. It cannot
+dismiss the finding: an independent adjudicator must record an evidence-based upheld or
 dismissed decision. An adjudicator also gets at most one retry. Dismissing all
-findings requires a fresh clean review round before approval.
+findings requires a fresh clean review round before approval. Automatic issue
+and final-review repair prompts do not yet invoke this adjudication path;
+connecting it to those consumers remains open in I03–I05.
 
 ## Final product review
 
@@ -78,9 +89,14 @@ requirements, change the product version and pass the regression suite before
 it is committed and reviewed again.
 
 Review evidence and call metrics are stored in `.siesta/`. The approval is
-bound to the product content and the review configuration, including selected
-routes, specialist definitions, proxy instructions and the Definition of Done.
-A resume reuses approval only when both fingerprints match. Test results,
+bound to product bytes, executable modes and symlink targets, plus the review
+configuration: reviewer and repair routes, definitions, permissions, policy,
+pinned skills, proxy intent/decisions and the Definition of Done. Review calls
+recheck that binding after each specialist and proxy response. Changes during
+review block approval and preserve the changed files.
+The review gate reuses approval only when both fingerprints match. The CLI's
+separate completed-phase checkpoint still needs configuration revalidation when
+agent definitions change; this remains an open I04/I17 audit item. Test results,
 including a failing regression log, are shown to the specialists; final
 verification still determines whether delivery is verified or `UNVERIFIED`.
 
@@ -101,7 +117,7 @@ design validation rejects a sensitive issue marked standard. Extended review
 also requires the independent quality reviewer. Both modes use the project's
 chosen bounded policy and rerun the product regression suite after each repair. Issue
 review approval is bound to the active issue, committed base, product content,
-reviewer definitions and model routes.
+reviewer/repair definitions and permissions, pinned skills, policy and model routes.
 The final specialist review runs only after all implementation issues have
 completed. A blocked issue remains unverified and is retried on resume;
 reviewers are not asked to approve its recovered, incomplete product tree.

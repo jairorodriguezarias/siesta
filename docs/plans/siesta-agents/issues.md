@@ -76,8 +76,12 @@ reanudación y aislamiento entre proyectos.
 
 ## Issue #3: Crear el mecanismo común de revisión y corrección
 
-**Estado:** Done
+**Estado:** In progress
 **Dependencias:** #1–#2.
+
+Auditoría actual: el motor conserva y valida evidencia, pero la contraevidencia
+del autor aún no tiene un camino de invocación desde las reparaciones reales.
+Ver [auditoría de cierre](completion-audit.md).
 
 Implementar informes estructurados, validación de resultados, seguimiento de
 hallazgos, límites y conservación de evidencia.
@@ -115,8 +119,12 @@ agotamiento de intentos y conservación de límites al reanudar.
 
 ## Issue #4: Sustituir la revisión final por especialistas independientes
 
-**Estado:** Done
+**Estado:** In progress
 **Dependencias:** #3.
+
+Auditoría actual: el punto de entrada de revisión valida contenido y configuración;
+el checkpoint de la CLI aún debe invalidarse cuando cambian definiciones de agentes.
+Ver [auditoría de cierre](completion-audit.md).
 
 Incorporar un revisor de integración y requisitos y otro de calidad del código.
 
@@ -164,8 +172,12 @@ cambios posteriores a una aprobación.
 
 ## Issue #5: Revisar cada issue antes de completarla
 
-**Estado:** Done
+**Estado:** In progress
 **Dependencias:** #3–#4.
+
+Auditoría actual: evidencia y mutaciones durante revisión cubiertas; siguen
+abiertos la integración de disputas y el cotejo de recuperación y tiempo activo.
+Ver [auditoría de cierre](completion-audit.md).
 
 Introducir revisión independiente después de los tests y antes del registro de
 finalización.

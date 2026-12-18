@@ -57,6 +57,10 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   text-only results, malformed evidence, changed profiles during checks and
   model-specific routes. Real local HTTP tests check credentials and redirect
   refusal; browser checks show validation state and hosted-cloud availability.
+- Cached review evidence, specialist/proxy mutations during review, missing
+  sessions and pointers, pinned instructions, executable modes, symlink targets,
+  changed intent/decisions and migration of historical issue approvals.
+  Corrupted reports, checks, budgets and deep-policy versions cannot approve.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It
