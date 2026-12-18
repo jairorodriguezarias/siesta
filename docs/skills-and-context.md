@@ -106,6 +106,22 @@ candidate atomically replaces the active factory skill for future projects,
 while the current project keeps its pinned version. The prior version is saved
 under ignored `.runtime/skill-history/`; an interrupted swap is recovered from
 its journal. Review reports are stored in the project's `.siesta/skill-reviews/`.
+Those summaries point to durable `.siesta/reviews/skill-*.json` sessions with
+full scenario responses, execution records and reviewer reports. They use the
+project's normal/deep policy and preserve spent calls and active time on resume.
+Deep mode requires two clean reviews on identical content and configuration.
+Completed scenarios are reused after interruption; unfinished calls remain
+charged. Scenario invocations use a copy of the project's model selection in
+their temporary working directory. The isolated reviewer receives source
+evidence and results, excluding the learner's conversation and verdict.
+
+Validation recomputes assertions from actual responses; `passed` labels alone
+are insufficient. Empty responses cannot satisfy negative-only checks, and
+candidate files or scenarios changed during evaluation block activation.
+Journal recovery stops and preserves an unrelated active-skill edit instead
+of overwriting it. Missing session/report evidence blocks revalidation rather
+than granting new attempts. Legacy records retain spent reviewer attempts and
+available call durations; unrecorded historical scenario time remains unknown.
 
 Complete candidates use unindented `SKILL_UPDATE_START: name` and
 `SKILL_UPDATE_END` outer markers. Literal marker examples inside a replacement

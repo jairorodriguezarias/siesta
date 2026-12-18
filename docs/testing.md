@@ -48,6 +48,10 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   bounded retries and repairs, active time excluding resume downtime, legacy
   migration, and missing report/session evidence. A fake-Pi CLI run checks
   autonomous closeout, correction, two clean rounds and the intent sent to spec.
+- Skill activation under normal/deep policy, shared evaluation/reviewer budgets,
+  legacy duration migration and cached scenario resume. Tests reject fabricated
+  pass labels, empty live responses, candidate-suite mutation and missing review
+  evidence, and preserve external edits during interrupted activation recovery.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It

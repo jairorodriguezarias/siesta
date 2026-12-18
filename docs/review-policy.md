@@ -176,3 +176,30 @@ Previously spent rounds, repairs and reviewer attempts remain consumed; an
 exhausted or blocked legacy review does not gain another retry. Recorded design
 call durations count toward the budget. Historical active time is explicitly
 unknown when no call metrics exist; migration cannot reconstruct missing data.
+
+## Skill proposal review
+
+`skill-reviewer` receives previous and candidate text, the stated reason,
+source evidence and scenario results in a fresh isolated call. Learner history
+and informal verdicts are omitted explicitly. Each proposal uses the project's
+common policy and budget. A failed reviewer gets one retry per round; deep
+requires two consecutive clean rounds on the same candidate and configuration.
+Concrete findings reject the proposal. Insufficient evidence or an exhausted
+budget leaves it pending, without changing the product verification verdict.
+
+Native scenario calls spend the same budget and use the project's selected
+routes in a temporary working directory. Full responses, execution records and
+completed scenarios survive interruption; only unfinished calls run again.
+Python checks scenario IDs and recomputes assertions from real responses before
+review. Empty output, unsupported structures, tool claims without records and
+changed candidate tests cannot prove a passing evaluation. Missing authoritative
+review files do not reset attempts. Summary files in `.siesta/skill-reviews/`
+point to the common sessions in `.siesta/reviews/skill-*.json`.
+
+Approval is bound to the skill tree, candidate, evidence, reviewer instructions,
+definitions, policy and effective model routes. Activation rechecks that binding
+before the atomic swap. The previous version remains in factory history, and
+current projects retain their pinned snapshots. Interrupted swaps recover only
+known previous/candidate content; an unrelated edit is preserved and requires
+reconciliation. Legacy review records retain attempts and known durations;
+missing historical scenario time remains unknown.

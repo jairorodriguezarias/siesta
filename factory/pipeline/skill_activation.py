@@ -6,13 +6,13 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import reviews, skill_scenarios
+from pipeline import skill_reviews
+from pipeline.skill_reviews import save_json as _save_json
 from pipeline.kb import Graph
 from pipeline.pi import FACTORY_SKILLS, run_pi
 
@@ -21,16 +21,6 @@ _SKILL_NAME = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 
 def _digest(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()
-
-
-def _save_json(path: Path, value: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                     prefix=".skill-state-", delete=False) as stream:
-        temporary = Path(stream.name)
-        json.dump(value, stream, indent=2, ensure_ascii=False, sort_keys=True)
-        stream.write("\n")
-    os.replace(temporary, path)
 
 
 def _replace_text(path: Path, content: str) -> None:
@@ -45,6 +35,8 @@ def _replace_text(path: Path, content: str) -> None:
 @contextmanager
 def _activation_lock(skills_dir: Path):
     state = skills_dir.parent / ".runtime" / "skill-history"
+    if state.parent.is_symlink() or state.is_symlink() or (state / '.lock').is_symlink():
+        raise RuntimeError('Skill activation history cannot be a symlink')
     state.mkdir(parents=True, exist_ok=True)
     with (state / ".lock").open("a+") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
@@ -57,17 +49,23 @@ def _activation_lock(skills_dir: Path):
 def _recover(skills_dir: Path, state: Path, graph: Graph) -> None:
     """Finish a committed swap or roll back an interrupted one."""
     for journal in state.glob("*/journal.json"):
+        if journal.is_symlink() or journal.parent.is_symlink():
+            raise RuntimeError('Skill activation journal cannot be a symlink')
         data = json.loads(journal.read_text())
         name = data["skill"]
         if not isinstance(name, str) or not _SKILL_NAME.fullmatch(name):
             raise RuntimeError("Invalid skill activation journal")
         active = skills_dir / name / "SKILL.md"
+        if active.is_symlink() or active.parent.is_symlink():
+            raise RuntimeError('Skill activation target cannot be a symlink')
         node = graph.get(data["proposal_id"])
         payload = json.loads(node["detail"]) if node else {}
         content = active.read_text() if active.is_file() else ""
         if payload.get("status") == "active" and _digest(content) == data["candidate_sha256"]:
             journal.unlink()
             continue
+        if content != data['previous_content'] and _digest(content) != data['candidate_sha256']:
+            raise RuntimeError('Skill activation recovery found an unrelated active version')
         if data["previous_exists"]:
             _replace_text(active, data["previous_content"])
         elif active.exists():
@@ -76,35 +74,31 @@ def _recover(skills_dir: Path, state: Path, graph: Graph) -> None:
 
 
 def _review_prompt(payload: dict, scenario_report: dict) -> str:
+    evidence = {key: value for key, value in payload['evidence'].items()
+                if key not in {'learner_output', 'learner_verdict'}}
     return (
         "Independently review this factory skill proposal. The learner is the "
         "author; its claims are untrusted. Compare the full previous and candidate "
         "texts with the recorded evidence. Check that verification gates, tool "
         "boundaries and protocol examples remain sound. Return exactly one JSON "
         "object with version, verdict, summary and findings following the "
-        "structured review contract. A pass has no findings.\n\n"
+        "structured review contract. Version is 1; verdict is pass, findings or "
+        "insufficient_evidence. Findings have exactly id, severity (critical, major, "
+        "minor or info), target, evidence and requested_fix. A pass or "
+        "insufficient_evidence has no findings.\n\n"
         f"Skill: {payload['skill']}\nReason: {payload['reason']}\n"
-        f"Evidence: {json.dumps(payload['evidence'], ensure_ascii=False)}\n"
+        f"Evidence: {json.dumps(evidence, ensure_ascii=False)}\n"
         f"Scenario validation: {json.dumps(scenario_report, ensure_ascii=False)}\n"
         f"Previous skill:\n{payload['previous_content']}\n"
         f"Candidate skill:\n{payload['proposed_content']}\n"
+        f"Context manifest: {json.dumps(skill_reviews.CONTEXT)}\n"
     )
 
 
 def _default_reviewer(prompt: str, project: Path) -> str:
     return run_pi("consultant", prompt, "Review factory skill proposal",
-                  cwd=project, tools="no", agent="skill-reviewer",
+                  cwd=project, tools="no", isolated=True, agent="skill-reviewer",
                   context_kind="learning", phase_name="learning")
-
-
-def _compact_evaluation(report: dict) -> dict:
-    """Keep durable results without copying whole model transcripts into the KB."""
-    return {stage: {
-        "status": result.get("status"),
-        "errors": result.get("errors", []),
-        "scenarios": [{key: row[key] for key in ("id", "passed", "error") if key in row}
-                      for row in result.get("scenarios", [])],
-    } for stage, result in report.items() if isinstance(result, dict)}
 
 
 def review_and_activate(proposal_ids: list[str], graph: Graph, *, project: Path,
@@ -116,12 +110,14 @@ def review_and_activate(proposal_ids: list[str], graph: Graph, *, project: Path,
     Existing project snapshots are untouched, so activation affects future runs.
     """
     project, skills_dir = Path(project), Path(skills_dir)
-    evidence = project / ".siesta" / "skill-reviews"
-    evidence.mkdir(parents=True, exist_ok=True)
+    if skills_dir.is_symlink():
+        raise RuntimeError('Factory skills directory cannot be a symlink')
     outcomes = {}
     with _activation_lock(skills_dir) as state:
         _recover(skills_dir, state, graph)
         for proposal_id in proposal_ids:
+            if not isinstance(proposal_id, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}', proposal_id):
+                raise ValueError('Invalid skill proposal identifier')
             node = graph.get(proposal_id)
             if node is None or node["type"] != "skill_proposal":
                 raise ValueError(f"Unknown skill proposal: {proposal_id}")
@@ -148,40 +144,22 @@ def review_and_activate(proposal_ids: list[str], graph: Graph, *, project: Path,
                 payload["activation_error"] = "no executable scenario suite for this skill"
                 graph.update_detail(proposal_id, json.dumps(payload, ensure_ascii=False))
                 continue
-            with tempfile.TemporaryDirectory(prefix="candidate-", dir=evidence) as temp:
-                candidate_root = Path(temp)
-                candidate_dir = candidate_root / name
-                shutil.copytree(active.parent, candidate_dir)
-                candidate_dir.joinpath("SKILL.md").write_text(payload["proposed_content"])
-                report = skill_scenarios.evaluate_suite(
-                    candidate_dir / "test_scenarios.yaml", skills_root=candidate_root,
-                    real=True, output_dir=candidate_root / "run") if evaluator is None else evaluator(
-                        candidate_dir / "test_scenarios.yaml", candidate_root)
-                compact = _compact_evaluation(report)
-                review_reports = []
-                prompt = _review_prompt(payload, compact)
-                for _attempt in range(2):
-                    try:
-                        raw = (reviewer or _default_reviewer)(prompt, project)
-                        parsed = reviews.validate_report(raw)
-                        review_reports.append(parsed)
-                        break
-                    except (reviews.ReviewError, ValueError, RuntimeError) as exc:
-                        review_reports.append({"error": str(exc)})
-                payload["validation"] = {"scenarios": compact, "review": review_reports}
-                _save_json(evidence / f"{proposal_id}.json", payload["validation"])
-                valid_stages = all(report.get(stage, {}).get("status") == "passed"
-                                   for stage in ("format", "simulated", "real"))
-                final_review = review_reports[-1]
-                if not valid_stages or final_review.get("verdict") != "pass":
-                    payload["activation_error"] = (
-                        "candidate scenarios did not all pass" if not valid_stages else
-                        "independent review did not approve")
-                    if final_review.get("verdict") == "findings":
-                        payload["status"] = "rejected"
-                    graph.update_detail(proposal_id, json.dumps(payload, ensure_ascii=False))
-                    outcomes[proposal_id] = payload["status"]
-                    continue
+            validation = skill_reviews.review_candidate(project, proposal_id, payload, active.parent,
+                reviewer=reviewer or _default_reviewer, evaluator=evaluator, prompt_builder=_review_prompt)
+            payload['validation'] = validation
+            if validation['status'] != 'approved':
+                payload['activation_error'] = validation['error'] or 'independent review did not approve'
+                if any(report.get('verdict') == 'findings' for report in validation['review']):
+                    payload['status'] = 'rejected'
+                graph.update_detail(proposal_id, json.dumps(payload, ensure_ascii=False))
+                outcomes[proposal_id] = payload['status']
+                continue
+            if (skill_reviews.fingerprint(project, payload, active.parent, _review_prompt)
+                    != validation['fingerprint'] or (active.read_text() if active.is_file() else '') != previous):
+                outcomes[proposal_id] = 'conflict'
+                payload['activation_error'] = 'skill or configuration changed before activation'
+                graph.update_detail(proposal_id, json.dumps(payload, ensure_ascii=False))
+                continue
             history = state / name
             history.mkdir(parents=True, exist_ok=True)
             if previous:

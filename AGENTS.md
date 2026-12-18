@@ -197,6 +197,10 @@ learning blocks with fence awareness and records complete replacement proposals
 in the KB. An independent `skill-reviewer` compares candidate, previous version
 and evidence; scenario tests, including real model behavior, must pass before
 atomic activation for future projects. Current projects retain pinned skills.
+The reviewer is isolated from learner history and uses the common project
+policy. Scenario calls and reviewer retries share its persisted budget; deep
+mode requires two clean reviews. Empty model responses and altered candidate
+tests cannot prove validation. Recovery preserves unrelated active-skill edits.
 
 Git workflow and skill discovery are for interactive repository development;
 the pipeline implements those operations directly in Python. Follow the
@@ -221,7 +225,8 @@ model routing and actual skill attachments aligned. Preserve license notices.
 | [`pipeline/text.py`](factory/pipeline/text.py) | Protocol markers and parsers |
 | [`pipeline/kb.py`](factory/pipeline/kb.py) | Graph storage and CLI |
 | [`pipeline/learn.py`](factory/pipeline/learn.py) | Per-issue and project learning |
-| [`pipeline/skill_activation.py`](factory/pipeline/skill_activation.py) | Independent skill validation and activation |
+| [`pipeline/skill_reviews.py`](factory/pipeline/skill_reviews.py) | Durable skill review policy, evaluation evidence and budget |
+| [`pipeline/skill_activation.py`](factory/pipeline/skill_activation.py) | Atomic activation and recovery of approved factory skills |
 | [`pipeline/model_catalog.py`](factory/pipeline/model_catalog.py) | Pi/Ollama model discovery and compatibility checks |
 | [`pipeline/model_revisions.py`](factory/pipeline/model_revisions.py) | Recoverable model-selection changes and approval invalidation before route publication |
 | [`pipeline/migration.py`](factory/pipeline/migration.py) | Legacy project evidence and revalidation |

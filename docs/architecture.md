@@ -115,6 +115,7 @@ completion and learning records.
 | `pipeline/kb.py`, `pipeline/learn.py` | Memory and learning |
 | `pipeline/evaluate.py` | Isolated live-model evaluation cases |
 | `pipeline/skill_scenarios.py` | Strict YAML validation, simulated assertions and optional live skill evaluation |
-| `pipeline/skill_activation.py` | Independent candidate review, validation and atomic activation |
+| `pipeline/skill_reviews.py` | Independent candidate review, persisted policy and scenario evidence |
+| `pipeline/skill_activation.py` | Atomic activation, version history and interrupted-swap recovery |
 | `pipeline/model_catalog.py` | Ollama/Pi model catalog and explicit compatibility checks |
 | `pipeline/migration.py` | Legacy project pinning and completed issue revalidation |
