@@ -44,6 +44,16 @@ class ModelCatalogTest(unittest.TestCase):
         self.assertIn("cloud:cloud", {row["id"] for row in result["models"]})
         self.assertTrue(all(not row["installed"] for row in result["models"]))
 
+    def test_catalog_identifies_the_actual_model_role_of_each_agent(self):
+        with patch.object(model_catalog, '_registered_models', return_value=(set(), None)), \
+             patch.object(model_catalog, '_installed_models', return_value=({}, None)):
+            result = model_catalog.catalog(self.factory)
+        self.assertEqual(set(result['agents']), set(result['agent_roles']))
+        self.assertEqual(result['agent_roles']['planner'], 'planner')
+        self.assertEqual(result['agent_roles']['worker'], 'worker')
+        self.assertEqual(result['agent_roles']['quality-reviewer'], 'consultant')
+        self.assertEqual(result['agent_roles']['intent-critic'], 'consultant')
+
     def test_unregistered_model_never_invokes_pi(self):
         with patch.object(model_catalog, "catalog", return_value={"models": [{
                 "id": "local:latest", "pi_registered": False, "installed": True}]}), \

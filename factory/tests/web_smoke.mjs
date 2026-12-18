@@ -190,16 +190,20 @@ try {
     models: [
       { id: "local-test:latest", origin: "local", installed: true, pi_registered: true },
       { id: "cloud-test:cloud", origin: "cloud", installed: true, pi_registered: true },
+      { id: "unprepared-test:latest", origin: "local", installed: false, pi_registered: true },
     ],
     phases: ["interview", "specification", "planning", "implementation", "review", "verification"],
     agents: ["planner", "worker", "consultant", "quality-reviewer"],
+    agent_roles: { planner: "planner", worker: "worker", consultant: "consultant",
+                   "quality-reviewer": "consultant" },
     role_defaults: {
       planner: { model: "cloud-test:cloud", provider: "ollama" },
-      worker: { model: "cloud-test:cloud", provider: "ollama" },
+      worker: { model: "local-test:latest", provider: "ollama" },
       consultant: { model: "cloud-test:cloud", provider: "ollama" },
     },
   };
   const browserModels = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  browserModels.on("pageerror", (error) => errors.push(error.message));
   const launches = [];
   let modelRun = null;
   await browserModels.route("**/api/models", (route) => route.fulfill({ json: modelCatalog }));
@@ -207,6 +211,8 @@ try {
     if (route.request().method() === "GET")
       return modelRun ? route.fulfill({ json: modelRun }) : route.continue();
     launches.push(route.request().postDataJSON());
+    if (launches.length === 1)
+      return route.fulfill({ status: 400, json: { error: "Selected model needs Pi/Ollama preparation" } });
     modelRun = { id: "model-check", status: "running", idea: "Model check",
       phase: "4", elapsed: 0, output: "Starting", project: "model-check",
       agent: "quality-reviewer", model: "local-test:latest", model_phase: "review",
@@ -219,22 +225,43 @@ try {
   });
   await browserModels.goto(url);
   await browserModels.locator('#new-model-picker select[data-phase="interview"]').waitFor();
+  assert.match(await browserModels.locator('#new-model-picker select[data-phase="interview"]').textContent(),
+               /Local.*local-test:latest.*Cloud.*cloud-test:cloud/s);
+  assert.equal(await browserModels.locator('#new-model-picker select[data-phase="interview"] option[value="unprepared-test:latest"]').evaluate((node) => node.disabled), true);
   await browserModels.locator("#project-name").fill("Routing test");
   await browserModels.locator("#idea").fill("A small model routing test");
   await browserModels.locator('#new-model-picker select[data-phase="interview"]').selectOption("local-test:latest");
   await browserModels.locator('#new-model-picker select[data-phase="planning"]').selectOption("cloud-test:cloud");
   await browserModels.locator("#new-model-picker details").last().evaluate((node) => { node.open = true; });
   await browserModels.getByRole("button", { name: "Add agent route" }).click();
-  await browserModels.locator("#new-model-picker .agent-route-row .agent-phase").selectOption("planning");
-  await browserModels.locator("#new-model-picker .agent-route-row .agent-id").selectOption("quality-reviewer");
-  await browserModels.locator("#new-model-picker .agent-route-row .model-route").selectOption("local-test:latest");
+  const agentRoute = browserModels.locator("#new-model-picker .agent-route-row");
+  const inherited = agentRoute.locator('.model-route option[value=""]');
+  assert.equal(await inherited.textContent(), "Inherited · local-test:latest");
+  await agentRoute.locator(".agent-phase").selectOption("review");
+  assert.equal(await inherited.textContent(), "Inherited · cloud-test:cloud");
+  await agentRoute.locator(".agent-id").selectOption("worker");
+  assert.equal(await inherited.textContent(), "Inherited · local-test:latest");
+  await agentRoute.locator(".agent-id").selectOption("quality-reviewer");
+  assert.equal(await inherited.textContent(), "Inherited · cloud-test:cloud");
+  const reviewRoute = browserModels.locator('#new-model-picker select[data-phase="review"]');
+  await reviewRoute.selectOption("local-test:latest");
+  assert.equal(await inherited.textContent(), "Inherited · local-test:latest");
+  await reviewRoute.selectOption("");
+  assert.equal(await inherited.textContent(), "Inherited · cloud-test:cloud");
+  await agentRoute.locator(".model-route").selectOption("local-test:latest");
   await browserModels.locator("#review-policy").selectOption("deep");
+  await browserModels.screenshot({ path: `${output}/model-picker.png`, fullPage: true });
+  await browserModels.locator("#launch-button").click();
+  await browserModels.waitForFunction(() => document.querySelector("#launch-error").textContent.includes("needs Pi/Ollama preparation"));
+  assert.equal(await agentRoute.locator(".model-route").inputValue(), "local-test:latest");
+  assert.equal(await browserModels.locator("#launch-button").isDisabled(), false);
   await browserModels.locator("#launch-button").click();
   await browserModels.waitForFunction(() => document.querySelector("#view-activity").hidden === false);
   assert.equal(launches[0].name, "Routing test");
   assert.equal(launches[0].model_selection.phases.interview.model, "local-test:latest");
   assert.equal(launches[0].model_selection.phases.planning.model, "cloud-test:cloud");
-  assert.equal(launches[0].model_selection.agents.planning["quality-reviewer"].model, "local-test:latest");
+  assert.equal(launches[0].model_selection.agents.review["quality-reviewer"].model, "local-test:latest");
+  assert.deepEqual(launches[0], launches[1]);
   assert.equal(launches[0].review_policy, "deep");
   assert.equal(await browserModels.locator("#new-model-picker").evaluate((node) => node.disabled), true);
   assert.match(await browserModels.locator("#agent-status").textContent(), /quality-reviewer.*tokens unknown.*cost unknown/);
@@ -242,13 +269,15 @@ try {
   await browserModels.close();
 
   const browserResume = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  browserResume.on("pageerror", (error) => errors.push(error.message));
   const resumes = [];
   await browserResume.route("**/api/models", (route) => route.fulfill({ json: modelCatalog }));
   await browserResume.route("**/api/projects", (route) => route.fulfill({ json: { projects: [{
     name: "saved-project", idea: "A saved idea", checkpoint: "phase-3",
     verdict: "", stopped: false, documents: [], review_policy: "deep",
     model_selection: { version: 1, role_defaults: modelCatalog.role_defaults,
-      phases: { planning: { model: "cloud-test:cloud", provider: "ollama" } }, agents: {} },
+      phases: { planning: { model: "cloud-test:cloud", provider: "ollama" } },
+      agents: { review: { worker: { model: "cloud-test:cloud", provider: "ollama" } } } },
   }] } }));
   await browserResume.route("**/api/run", (route) => {
     if (route.request().method() === "GET") return route.continue();
@@ -263,11 +292,17 @@ try {
   assert.equal(await browserResume.locator('#resume-model-picker select[data-phase="planning"]').inputValue(),
                "cloud-test:cloud");
   assert.match(await browserResume.locator("#saved-review-policy").textContent(), /deep/);
+  const resumedInherited = browserResume.locator('#resume-model-picker .agent-route-row .model-route option[value=""]');
+  assert.equal(await resumedInherited.textContent(), "Inherited · local-test:latest");
+  await browserResume.locator('#resume-model-picker select[data-phase="review"]').selectOption("cloud-test:cloud");
+  assert.equal(await resumedInherited.textContent(), "Inherited · cloud-test:cloud");
   await browserResume.locator('#resume-model-picker select[data-phase="implementation"]').selectOption("local-test:latest");
   await browserResume.locator("#resume-button").click();
   await browserResume.waitForFunction(() => document.querySelector("#view-activity").hidden === false);
   assert.equal(resumes[0].model_selection.phases.implementation.model, "local-test:latest");
   assert.equal(resumes[0].model_selection.phases.planning.model, "cloud-test:cloud");
+  assert.equal(resumes[0].model_selection.phases.review.model, "cloud-test:cloud");
+  assert.equal(resumes[0].model_selection.agents.review.worker.model, "cloud-test:cloud");
   await browserResume.close();
   assert.deepEqual(errors, []);
   console.log(

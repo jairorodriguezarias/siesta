@@ -22,7 +22,7 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | I12 | Escenarios y `TEST.md` de `factory-learner` | Artefactos existentes; pendiente cotejo completo. |
 | I13 | `skill_activation.py`, `test_skill_activation.py` | El revisor hace dos intentos locales, sin sesión común persistida. Verificar integración de límites y política antes de aceptar el cierre. |
 | I14 | `model_catalog.py`, `test_model_catalog.py` | Implementación y pruebas existentes; pendiente cotejo completo. |
-| I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Corregida la transición recuperable de modelos. Pendiente revisar las etiquetas heredadas de las opciones avanzadas: usan el rol de la fase y no reaccionan a cambios de fase/agente. |
+| I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Corregidas la transición recuperable y las etiquetas heredadas por rol de agente. Navegador comprueba actualización dinámica, errores y reanudación; queda el cotejo final junto a I14. |
 | I16 | `reviews.py`, `events.py`, frontal | El diseño ya consume el presupuesto común y honra la política profunda. Quedan intención y revisión de skills. |
 | I17 | `migration.py`, evaluaciones de noviembre, documentación | Reabierta por las dependencias anteriores. Las evaluaciones existentes registran bloqueos y revisiones anteriores, no una ejecución satisfactoria de la revisión actual. |
 
@@ -203,9 +203,36 @@ anterior, el motivo, las fuentes y la ausencia de activación. Los de snapshots
 cubren reanudación, cambios de contenido, nuevas skills y rutas mediante symlinks.
 I13 conserva su auditoría pendiente: aprobar I08 no aprueba la activación automática.
 
+## Incremento: herencia visible de modelos por agente
+
+El catálogo expone `agent_roles` desde el registro Python. Las filas avanzadas
+usan la selección explícita de fase y, en su ausencia, el rol del agente;
+recalculan la etiqueta al cambiar cualquiera de esas selecciones. Actualizar
+la etiqueta conserva los modelos explícitos elegidos.
+
+La prueba de navegador reprodujo primero una etiqueta cloud cuando la fase
+seleccionada usaba un modelo local. Ahora comprueba esa transición, el cambio
+de agente con roles distintos, la eliminación de una excepción de fase y la
+restauración de rutas guardadas al reanudar. También comprueba modelos pendientes
+de preparación y un error de lanzamiento seguido de reintento sin perder las
+selecciones. La prueba de catálogo contrasta los roles publicados con sus agentes.
+
+Validación del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 547 tests,
+  160.131 segundos, exit 0.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador;
+  incluye entrevista, recarga, gestión de proyectos, parada, rutas y vista móvil.
+- Captura del selector inspeccionada en `.runtime/desktop-check/model-picker.png`.
+- `bash -n factory/bin/siesta.sh` y `git diff --check`: aprobados.
+
+No se ejecutaron modelos reales en este incremento. Las comprobaciones de
+navegador capturan peticiones y respuestas controladas de la API.
+
 ## Siguientes pasos de cierre
 
-1. Corregir y comprobar las etiquetas de herencia por fase/agente del frontal.
+1. Completar el cotejo de I14 e I15 con los criterios y pruebas actuales.
 2. Conectar intención y revisión de skills al mecanismo común sin
    perder límites ni evidencia al migrar sus registros anteriores.
 3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones

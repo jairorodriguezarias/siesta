@@ -547,6 +547,12 @@ Suite Python completa: 459 tests, `/tmp/siesta-test-venv/bin/python -B -m
 unittest discover -s tests -q`, exit 0. Prueba de navegador: `node
 factory/tests/web_smoke.mjs`, exit 0.
 
+**Corrección de auditoría (2026-12-18):** el catálogo publica el rol registrado
+de cada agente y el selector avanzado recalcula la herencia al cambiar fase,
+agente o selección de fase. El navegador cubre esos cambios, errores de
+lanzamiento sin pérdida de selección y restauración de rutas al reanudar.
+Ver resultados actuales en [auditoría de cierre](completion-audit.md).
+
 ## Issue #16: Mostrar agentes, revisiones y consumo de ejecución
 
 **Estado:** In progress

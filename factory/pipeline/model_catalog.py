@@ -124,6 +124,7 @@ def catalog(factory: Path) -> dict:
                                         "Install or pull this exact ID in Ollama")})
     return {"models": entries, "role_defaults": defaults,
             "phases": list(model_selection.PHASES), "agents": sorted(AGENTS),
+            "agent_roles": {name: agent.model_role for name, agent in AGENTS.items()},
             "ollama_available": ollama_error is None,
             "pi_available": pi_error is None,
             "errors": [error for error in (pi_error, ollama_error) if error]}

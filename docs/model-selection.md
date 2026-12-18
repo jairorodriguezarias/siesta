@@ -46,8 +46,10 @@ configuration.
 The local desktop API accepts the same object as `model_selection` when it
 starts a run. The New project screen offers one selector per phase and advanced
 agent overrides. Each entry shows its Local or Cloud origin; unavailable
-entries remain visible with a preparation label. Project detail restores the
-saved routes and lets you revise them before resuming. Active runs lock the
+entries remain visible with a preparation label. An advanced route's inherited
+label follows the selected phase override, then the registered agent's role.
+It updates when the phase, agent or phase model changes. Project detail restores
+the saved routes and lets you revise them before resuming. Active runs lock the
 controls. A changed selection records a revision in ignored project evidence,
 invalidates design, review and verification approvals, and reruns those gates.
 
@@ -65,7 +67,9 @@ complete checkpoint without another completion commit or project-learning run.
 
 The desktop backend also exposes `GET /api/models`. It combines the exact IDs
 registered by the active Pi profile (`PI_CODING_AGENT_DIR` or Pi's default
-profile), Ollama's installed tags and the configured role defaults. An entry
+profile), Ollama's installed tags and the configured role defaults. The
+`agent_roles` mapping exposes the registered model role of each agent so the
+desktop can display the same inheritance as the Python resolver. An entry
 reports origin, installation, Pi registration, validation and any preparation
 needed. Pi registration alone does not prove the model is installed or that it
 can use tools. `POST /api/models/check` with the session token and a JSON body

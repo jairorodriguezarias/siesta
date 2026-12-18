@@ -50,7 +50,7 @@ function phaseRow(phase, catalog, selection) {
   return row;
 }
 
-function agentRow(catalog, selection, phase = "", agent = "", model = "") {
+function agentRow(catalog, phase = "", agent = "", model = "") {
   const row = document.createElement("div");
   row.className = "model-route-row agent-route-row";
   const phaseSelect = document.createElement("select");
@@ -63,8 +63,7 @@ function agentRow(catalog, selection, phase = "", agent = "", model = "") {
   for (const value of catalog.agents || []) agentSelect.append(option(value, value));
   agentSelect.value = agent || catalog.agents?.[0] || "";
   agentSelect.className = "agent-id";
-  const modelChoice = modelSelect(catalog, selection.phases?.[phase] ||
-                                  selection.role_defaults?.[phaseRole[phase] || "consultant"], model);
+  const modelChoice = modelSelect(catalog, null, model);
   const remove = document.createElement("button");
   remove.type = "button";
   remove.textContent = "Remove";
@@ -77,6 +76,7 @@ function agentRow(catalog, selection, phase = "", agent = "", model = "") {
 export function renderPicker(fieldset, catalog, selection) {
   const host = fieldset.querySelector(".model-picker-fields");
   host.replaceChildren();
+  host.onchange = null;
   if (!catalog) {
     host.textContent = "Model catalog unavailable. Inherited routes remain in use.";
     return;
@@ -98,17 +98,33 @@ export function renderPicker(fieldset, catalog, selection) {
   advancedTitle.textContent = "Advanced agent routes";
   const rows = document.createElement("div");
   rows.className = "agent-routes";
+  function refreshInherited() {
+    const { phases } = readPicker(fieldset);
+    for (const row of rows.children) {
+      const phase = row.querySelector(".agent-phase").value;
+      const agent = row.querySelector(".agent-id").value;
+      const role = catalog.agent_roles?.[agent];
+      const inherited = phases[phase] || selection.role_defaults?.[role];
+      row.querySelector(".model-route").options[0].textContent =
+        `Inherited · ${inherited?.model || "configured role"}`;
+    }
+  }
   for (const [phase, agents] of Object.entries(selection.agents || {})) {
     for (const [agent, route] of Object.entries(agents)) {
-      rows.append(agentRow(catalog, selection, phase, agent, route.model));
+      rows.append(agentRow(catalog, phase, agent, route.model));
     }
   }
   const add = document.createElement("button");
   add.type = "button";
   add.textContent = "Add agent route";
-  add.addEventListener("click", () => rows.append(agentRow(catalog, selection)));
+  add.addEventListener("click", () => {
+    rows.append(agentRow(catalog));
+    refreshInherited();
+  });
   advanced.append(advancedTitle, rows, add);
   host.append(primary, more, advanced);
+  host.onchange = refreshInherited;
+  refreshInherited();
 }
 
 export function readPicker(fieldset) {
