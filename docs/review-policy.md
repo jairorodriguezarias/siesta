@@ -112,19 +112,31 @@ At interview closeout, `intent-critic` independently compares the original
 request and explicit human answers with the candidate intent. The transcript
 provides context, but rejected summaries do not count as decisions. A proposed
 correction must quote an exact substring from the request or an explicit
-answer. Python validates the strict report and saves it in
-`.siesta/intent-review.json`. A report that needs a new user decision records a
+answer. A quote must belong to one source; joining separate answers cannot
+manufacture evidence. Python validates the strict report and maps corrections
+and unresolved decisions to blocking findings in the common review session.
+A report that needs a new user decision records a
 KB blocker and stops before specification generation. Interactive confirmation
 is retained as interview evidence.
 
-Each critic attempt is saved before invocation. Interrupted attempts spend the
-same two-attempt allowance; restarting identical inputs cannot reset it. A valid
-saved report is reused only for the same request, explicit answers, transcript,
-candidate, agent definition, prompt contract and effective model route. Changed
-inputs or configuration trigger revalidation while preserving the previous
-record under `.siesta/intent-review-history/`. Unreadable evidence blocks the
-review instead of silently granting new attempts. Records from before this
-fingerprint contract are archived and revalidated once.
+Each critic attempt is saved before invocation. The project's normal or deep
+policy governs rounds, repairs, clean rounds, calls and active time. A reviewer
+failure gets one retry in that round; restarting identical inputs cannot reset
+it. Python applies a grounded correction, repeats its validation, and submits
+the corrected candidate to a fresh isolated review. Deep mode requires two
+consecutive clean rounds on that same candidate. Applying the critic's proposal
+consumes a repair allowance; it does not invent another model call. Prior
+critic reports and justifications are excluded from subsequent review prompts.
+
+`.siesta/intent-review.json` retains the interview evidence and a summary pointing
+to its authoritative `.siesta/reviews/intent-*.json` session. Cached approval
+requires complete matching reports, request, answers, transcript, candidate,
+agent definition, prompt, policy and effective model route. Changed inputs or
+configuration trigger revalidation and preserve the previous summary under
+`.siesta/intent-review-history/`. Missing or unreadable session evidence blocks
+instead of silently granting new attempts. Legacy records reserve spent calls
+and attempts, retain corrections and blockers, and require fresh validation of
+old approvals. Historical active time without call metrics remains unknown.
 
 ## Design review and repair
 

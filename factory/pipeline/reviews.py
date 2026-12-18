@@ -749,7 +749,8 @@ class ReviewSession:
         return True
 
     def record_repair(self, new_version: str, affected_checks: list[str], *,
-                      evidence: str) -> None:
+                      evidence: str, model_call: bool = True) -> None:
+        """Record a repair; Python may apply an already-charged proposal directly."""
         self._active()
         current = self._current_round()
         if current["status"] != "findings":
@@ -773,12 +774,16 @@ class ReviewSession:
                       if item["status"] != "dismissed"]
         if not unresolved:
             raise ReviewError("all findings were dismissed; no repair is required")
-        started = self.state["budget"].pop("repair_started_at", None)
-        if started is None:
-            if not self.state["budget"].pop("repair_recovery_charged", False):
-                self._charge_call()
-        elif not self._charge_active_time(started):
-            raise ReviewError("review active-time budget exhausted")
+        if model_call:
+            started = self.state["budget"].pop("repair_started_at", None)
+            if started is None:
+                if not self.state["budget"].pop("repair_recovery_charged", False):
+                    self._charge_call()
+            elif not self._charge_active_time(started):
+                raise ReviewError("review active-time budget exhausted")
+        elif any(key in self.state['budget'] for key in (
+                'repair_started_at', 'repair_recovery_charged')):
+            raise ReviewError('a model repair call must finish before a Python repair')
         repair = {
             "number": self.state["repair_count"] + 1,
             "round": current["number"],

@@ -36,7 +36,9 @@ At interview closeout, the tool-free intent critic compares the original
 request and explicit human answers with the candidate intent. It can correct
 the candidate only with quotes from that evidence. An unresolved preference is
 recorded as a blocker before specification; an interactive confirmation is
-retained in the interview evidence.
+retained in the interview evidence. The common review session tracks attempts,
+repairs and budget. Each corrected candidate gets a fresh isolated review;
+deep policy requires two clean rounds on the same version before specification.
 
 Design review has three independent lenses: comprehension, simplicity and
 implementation readiness. Python also requires every acceptance ID to map to

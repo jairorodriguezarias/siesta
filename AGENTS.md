@@ -12,6 +12,7 @@ for inference on your own machine.
 | Phase | Role | Responsibility |
 |---|---|---|
 | 0: Interview | Planner | Clarify intent; finish with `INTENT_FINALIZED:` |
+| 0: Intent review | Intent critic + Python | Ground corrections in explicit answers; re-review; block new user decisions |
 | 1: Specification | Planner | Write requirements and acceptance criteria |
 | 2: Plan | Planner | Produce atomic issues headed `## Issue #N:` |
 | 2b: Design review | Three specialists | Independently check comprehension, simplicity and implementation readiness |
@@ -68,6 +69,10 @@ Workers and review fixes cannot rewrite either `spec.md` or `issues.md`.
 
 ## Review, verification and resume
 
+- The intent critic uses the common review session and project policy. Grounded
+  corrections get fresh isolated review; new user decisions block specification.
+  Its summary points to the durable session, and missing reports cannot satisfy
+  approval. Legacy attempts, repairs and blockers survive migration.
 - Specs define acceptance bullets `- R1: ...` with unique IDs; legacy acceptance
   bullets receive stable IDs in document order. Design review uses three fresh,
   tool-free calls with no KB or authoring conversation. Approval is bound to

@@ -410,9 +410,13 @@ class InterviewDialog(unittest.TestCase):
             "INTENT_FINALIZED: A terminal timer with 25/5 cycles.",
         ]
 
+        critic_candidates = []
         def fake(role, body, user, **kwargs):
             if kwargs.get("agent") == "intent-critic":
                 self.assertIn("A: menu bar", body)
+                critic_candidates.append(body.split('Candidate intent:\n', 1)[1].split('\n', 1)[0])
+                if critic_candidates[-1] == 'A menu-bar timer with 25/5 cycles.':
+                    return '{"version":1,"verdict":"pass","changes":[],"unresolved":[]}'
                 return json.dumps({"version": 1, "verdict": "revised",
                                    "candidate": "A menu-bar timer with 25/5 cycles.",
                                    "changes": [{"id": "C1", "issue": "The interface conflicts.",
@@ -423,6 +427,8 @@ class InterviewDialog(unittest.TestCase):
 
         intent, _ = self.dialog(fake, ["menu bar", "yes"], forward_critic=True)
         self.assertEqual(intent, "A menu-bar timer with 25/5 cycles.")
+        self.assertEqual(critic_candidates, ['A terminal timer with 25/5 cycles.',
+                                            'A menu-bar timer with 25/5 cycles.'])
 
     def test_critic_user_decision_blocks_before_intent_record(self):
         model_turns = ["Q: Which interface?\nGUESS: terminal."]

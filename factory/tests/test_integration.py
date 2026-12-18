@@ -95,6 +95,12 @@ case "$model" in
         case "$FAKE_PI_SCENARIO" in
           intent_review_blocked)
             echo '{"version":1,"verdict":"blocked","candidate":"A todo CLI.","changes":[],"unresolved":[{"id":"U1","question":"Should tasks sync to a hosted service?","reason":"The request does not choose a sync policy.","options":["local only","hosted sync"]}]}' ;;
+          intent_review_revised)
+            case "$*" in
+              *$'Candidate intent:\nA tiny todo CLI.'*)
+                echo '{"version":1,"verdict":"pass","changes":[],"unresolved":[]}' ;;
+              *) echo '{"version":1,"verdict":"revised","candidate":"A tiny todo CLI.","changes":[{"id":"C1","issue":"The closeout added unspecified defaults.","evidence":"tiny todo cli","resolution":"Keep the requested tiny CLI scope."}],"unresolved":[]}' ;;
+            esac ;;
           *) echo '{"version":1,"verdict":"pass","changes":[],"unresolved":[]}' ;;
         esac ;;
       *"Pipeline phase: issue_review"*)
@@ -465,6 +471,28 @@ class PipelineRun(unittest.TestCase):
             self.assertIn(msg, log)
 
     # ─── escalation ladder ───────────────────────────────────────────────
+
+    def test_autonomous_closeout_rechecks_corrected_intent_under_deep_policy(self):
+        result = self.siesta('--review-policy', 'deep', self.idea,
+                             scenario='intent_review_revised')
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertEqual(self.log_count('Agent identity: intent-critic'), 3)
+        audit = json.loads((self.proj() / '.siesta/intent-review.json').read_text())
+        self.assertEqual(audit['candidate_after'], 'A tiny todo CLI.')
+        self.assertFalse(audit['human_confirmed'])
+        session = json.loads((self.proj() / '.siesta/reviews' /
+                              f"{audit['session_id']}.json").read_text())
+        self.assertEqual(session['status'], 'approved')
+        self.assertEqual(session['clean_streak'], 2)
+        self.assertEqual(session['repair_count'], 1)
+        self.assertEqual(session['budget']['calls_used'], 3)
+        intents = [n['detail'] for n in self.kb()['nodes'] if n['type'] == 'intent']
+        self.assertEqual(intents, ['A tiny todo CLI.'])
+        self.assertIn('HUMAN INTENT:\nA tiny todo CLI.',
+                      (self.tmp / 'pi_calls.log').read_text())
+        resumed = self.siesta('--auto', self.idea, scenario='intent_review_revised')
+        self.assertEqual(resumed.returncode, 0, resumed.stderr[-3000:])
+        self.assertEqual(self.log_count('Agent identity: intent-critic'), 3)
 
     def test_intent_critic_blocks_specification_for_a_new_user_decision(self):
         result = self.siesta("--auto", self.idea, scenario="intent_review_blocked")

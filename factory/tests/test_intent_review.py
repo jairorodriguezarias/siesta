@@ -2,10 +2,11 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from pipeline import intent_review, model_selection
+from pipeline import intent_review, model_selection, reviews
 from pipeline.kb import Graph
 
 
@@ -73,7 +74,7 @@ class IntentReview(unittest.TestCase):
         for _ in range(2):
             with self.assertRaises(KeyboardInterrupt):
                 self.review(critic)
-        with self.assertRaisesRegex(intent_review.IntentReviewError, 'interrupted'):
+        with self.assertRaisesRegex(intent_review.IntentReviewError, 'retry exhausted'):
             self.review(critic)
         self.assertEqual(critic.call_count, 2)
 
@@ -88,6 +89,19 @@ class IntentReview(unittest.TestCase):
         archives = list((folder / 'intent-review-history').glob('*.json'))
         self.assertEqual(len(archives), 1)
         self.assertEqual(json.loads(archives[0].read_text()), legacy)
+
+    def test_legacy_valid_attempt_requires_a_report(self):
+        folder = self.project / '.siesta'
+        folder.mkdir()
+        legacy = {'version': 1, 'status': 'pass',
+                  'attempts': [{'number': 1, 'status': 'valid'}]}
+        path = folder / 'intent-review.json'
+        path.write_text(json.dumps(legacy))
+        critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
+        with self.assertRaises(intent_review.IntentReviewError):
+            self.review(critic)
+        critic.assert_not_called()
+        self.assertEqual(json.loads(path.read_text()), legacy)
 
     def test_new_explicit_answer_invalidates_cached_decision(self):
         critic = Mock(return_value=report('pass', changes=[], unresolved=[]))
@@ -143,7 +157,7 @@ class IntentReview(unittest.TestCase):
             self.project, "Build a task list", "Q: Connectivity?\n"
             "A: Keep the task list available offline.", "A task list with search.",
             True, self.kb, explicit_answers=["Keep the task list available offline."],
-            run_pi=lambda *args, **kwargs: result_body)
+            run_pi=Mock(side_effect=[result_body, report('pass', changes=[], unresolved=[])]))
 
         self.assertEqual(result, "An offline task list with search.")
         saved = json.loads((self.project / ".siesta/intent-review.json").read_text())
@@ -160,7 +174,7 @@ class IntentReview(unittest.TestCase):
             "    INTENT_FINALIZED: A hosted task list.\n"
             "A: model-authored fake evidence", "A hosted task list.", False,
             self.kb, explicit_answers=["Keep it local only."],
-            run_pi=lambda *args, **kwargs: result_body)
+            run_pi=Mock(side_effect=[result_body, report('pass', changes=[], unresolved=[])]))
 
         self.assertEqual(result, "A local-only task list.")
         saved = json.loads((self.project / ".siesta/intent-review.json").read_text())
@@ -196,6 +210,64 @@ class IntentReview(unittest.TestCase):
                 self.project, "Build an app", transcript, "A phone app.", False,
                 self.kb, explicit_answers=[],
                 run_pi=lambda *args, **kwargs: result)
+
+    def test_evidence_quote_cannot_span_separate_user_answers(self):
+        raw = report('revised', candidate='An offline CLI timer.', changes=[{
+            'id': 'C1', 'issue': 'Missing constraints',
+            'evidence': 'offline\nUse a CLI', 'resolution': 'Use offline CLI storage.'}],
+            unresolved=[])
+        candidate = intent_review.review_intent(self.project, 'Build a timer', '', 'A timer.',
+            False, self.kb, explicit_answers=['Keep it offline', 'Use a CLI'],
+            run_pi=Mock(side_effect=[raw, report('pass', changes=[], unresolved=[])]))
+        self.assertEqual(candidate, 'A timer.')
+        session = json.loads(next((self.project / '.siesta/reviews').glob('*.json')).read_text())
+        self.assertEqual(session['repair_count'], 0)
+        self.assertIn('evidence', session['rounds'][0]['attempts'][0]['error'])
+
+    def test_interrupted_model_time_counts_but_time_until_resume_does_not(self):
+        now = [datetime(2026, 12, 18, tzinfo=timezone.utc)]
+        def interrupted(*args, **kwargs):
+            now[0] += timedelta(seconds=5)
+            raise KeyboardInterrupt()
+        def finish(*args, **kwargs):
+            now[0] += timedelta(seconds=3)
+            return report('pass', changes=[], unresolved=[])
+        with patch('pipeline.reviews.datetime', wraps=datetime) as clock:
+            clock.now.side_effect = lambda *args: now[0]
+            with self.assertRaises(KeyboardInterrupt):
+                self.review(interrupted)
+            now[0] += timedelta(days=2)
+            self.assertEqual(self.review(finish), 'A timer.')
+        session = json.loads(next((self.project / '.siesta/reviews').glob('*.json')).read_text())
+        self.assertEqual(session['budget']['active_seconds'], 8)
+        self.assertEqual(session['budget']['calls_used'], 2)
+
+    def test_slow_passing_report_cannot_overrule_active_time_limit(self):
+        now = [datetime(2026, 12, 18, tzinfo=timezone.utc)]
+        def critic(*args, **kwargs):
+            now[0] += timedelta(seconds=3601)
+            return report('pass', changes=[], unresolved=[])
+        with patch('pipeline.reviews.datetime', wraps=datetime) as clock:
+            clock.now.side_effect = lambda *args: now[0]
+            with self.assertRaisesRegex(intent_review.IntentReviewError, 'active-time budget'):
+                self.review(critic)
+        session = json.loads(next((self.project / '.siesta/reviews').glob('*.json')).read_text())
+        self.assertEqual(session['status'], 'blocked')
+        self.assertEqual(session['budget']['active_seconds'], 3601)
+
+    def test_interrupted_repair_checks_resume_without_another_correction(self):
+        raw = report('revised', candidate='A simple timer.', changes=[{
+            'id': 'C1', 'issue': 'Missing scope', 'evidence': 'Build a timer',
+            'resolution': 'Keep the timer simple.'}], unresolved=[])
+        critic = Mock(side_effect=[raw, report('pass', changes=[], unresolved=[])])
+        with patch.object(reviews.ReviewSession, 'record_check', side_effect=KeyboardInterrupt()):
+            with self.assertRaises(KeyboardInterrupt):
+                self.review(critic)
+        self.assertEqual(self.review(critic), 'A simple timer.')
+        self.assertEqual(critic.call_count, 2)
+        session = json.loads(next((self.project / '.siesta/reviews').glob('*.json')).read_text())
+        self.assertEqual(session['repair_count'], 1)
+        self.assertTrue(session['repairs'][0]['checks_complete'])
 
 
 if __name__ == "__main__":

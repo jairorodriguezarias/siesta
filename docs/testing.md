@@ -44,6 +44,10 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
 - Model-selection write failures and interrupted publication of revisions,
   approvals, checkpoints and routes; pending choices restored by CLI/desktop;
   completed-product revalidation without repeated completion or learning.
+- Intent review under normal/deep policy: fresh review after corrections,
+  bounded retries and repairs, active time excluding resume downtime, legacy
+  migration, and missing report/session evidence. A fake-Pi CLI run checks
+  autonomous closeout, correction, two clean rounds and the intent sent to spec.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It
