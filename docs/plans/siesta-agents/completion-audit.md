@@ -1,34 +1,35 @@
 # Auditoría de cierre del objetivo — 18 de diciembre de 2026
 
-Base inspeccionada: `a2867a3`, con árbol limpio. El cierre histórico de las 17
-issues no prueba por sí solo el cumplimiento actual. El objetivo permanece
-activo: hay discrepancias entre el contrato común y sus consumidores.
+La auditoría comenzó en `a2867a3` y contrastó cada criterio con código,
+regresiones y evaluaciones. Los incrementos siguientes conservan el historial
+de hallazgos y sus correcciones; sus pendientes describen aquel momento.
+La tabla y el cierre final recogen el estado actual de las 17 issues.
 
-## Cobertura inspeccionada y trabajo pendiente
+## Cobertura de aceptación actual
 
 | Issue | Evidencia localizada | Resultado de esta auditoría |
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Límites y consumidores cotejados; corregidos los recortes ocultos y la ampliación de contexto. Validación del incremento registrada al final; cierre global aún abierto. |
-| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Evidencia y binding cotejados; fuente completa dentro del presupuesto y manifiestos de fragmentos reales, con invalidación por cambios de presupuesto. |
-| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Corregidos declaración obligatoria, compatibilidad histórica y contexto sin recortes ocultos; pruebas independientes de planes, migración y privacidad del diff. |
+| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Cotejo completo: contratos estrictos, límites normal/profundo, reintento/contexto compartidos, contraevidencia independiente y comprobaciones tras reparar. |
+| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Cotejo completo: contexto independiente, doble aprobación antes del proxy, reparaciones verificadas y aprobación vinculada a contenido, configuración y evidencia original. |
+| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Cotejo completo: tests→revisión→registro, conservación de requisitos previos, rechazo con recuperación, reanudación sin duplicación y elección explícita validada por diseño. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
-| I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
+| I07 | `design.py`, `design_session.py`, `test_design.py` | Cotejo completo: cobertura/estrategias/dependencias, reparaciones dentro de intención, validación y journal/commit antes de nueva revisión e inmutabilidad de contratos para workers. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
 | I09 | `skill_scenarios.py`, `scenario_assertions.py`, `pi_events.py`, `evaluate.py` y tests independientes | Cotejo completo del lector/ejecutor: esquema estricto, etapas separadas, registros nativos, aislamiento y rutas reales. Ver límites de aserciones y evaluación más abajo. |
 | I10 | Escenarios y `TEST.md` de `human-proxy`, tests de protocolo/contexto | Cotejo completo: decisiones, ambigüedad, ejemplos y contexto; cuatro respuestas reales pasan al reevaluarlas con las comprobaciones corregidas. |
-| I11 | Escenarios y `TEST.md` de `issue-executor`, recuperación y pytest real | Reabierta: una nueva ejecución válida de consulta sin resolver falla una frase literal del escenario. Eventos y protección documental mantienen su evidencia. |
+| I11 | Escenarios y `TEST.md` de `issue-executor`, recuperación y pytest real | Cotejo completo del paquete: cinco escenarios sin frases obligatorias, 28 regresiones y gates de Git/pytest. Incumplimientos reales del modelo quedan registrados, no aprobados. |
 | I12 | Escenarios, `TEST.md`, `test_learner_contract.py` y registrador | Cotejo completo: 38 tests focales y 7/7 escenarios reales; propuestas/evidencia, abstención, ejemplos y reglas protegidas comprobados. |
 | I13 | `skill_reviews.py`, `skill_activation.py`, tests de política y activación | Cotejo completo: política común, escenarios con evidencia, activación atómica y conservación de límites/versiones. Suite integral actual de 605 tests aprobada; ver criterios y límites del incremento. |
 | I14 | `model_catalog.py`, `ollama_profile.py`, tests de catálogo, evidencia y HTTP | Cotejo completo: identidad, ámbito de validación y endpoint efectivo. Suite integral de 638 tests, navegador y consulta nativa aprobados; inferencia real separada en I17. |
 | I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Cotejo completo: rutas, herencia, reanudación, transacciones y bloqueo de controles. Suite integral de 638 tests y navegador aprobados, incluido estado de validación y cloud directo. |
-| I16 | `reviews.py`, `events.py`, frontal | Diseño, intención y revisión de skills usan el presupuesto común. Pendiente cotejo completo de consumo, estados y controles. |
-| I17 | `migration.py`, evaluaciones de noviembre/diciembre, documentación | El caso cloud reciente pasa los ejemplos externos pero queda UNVERIFIED por R9; pendiente cierre actual, rutas local/mixta y recuento de llamadas anidadas. |
+| I16 | `reviews.py`, `events.py`, frontal | Cotejo completo: identidad/ronda/hallazgos en UI, selección de política, presupuesto persistido de todos los consumidores, espera excluida y métricas desconocidas. Corregidos hallazgos minor/info ocultos y tiempo interrumpido del diseño. |
+| I17 | `migration.py`, pruebas con Git real, evaluaciones y documentación | Cotejo completo: revalidación activa y evidencia fijada, historial conservado, terminados idempotentes. Cloud verificado con 25 llamadas y reanudación intacta; local/mixto no ejecutados por falta de perfiles compatibles. |
 
-Los estados «pendiente cotejo completo» no son aprobaciones. El cierre requiere
-inspeccionar criterios, código y evidencia correspondientes, no solo comprobar
-que existen tests o que la suite termina en verde.
+Cada cierre se apoya en criterios, código y evidencia correspondientes. Los
+resultados de modelos se conservan por separado: completar la implementación
+no convierte en aprobados los escenarios que el modelo incumplió.
 
 ## Incremento: reanudación del crítico de intención
 
@@ -751,12 +752,14 @@ Verificación del incremento:
 - Snake: 5/5; navegador: aprobado sin errores; `bash -n` y `git diff --check`
   aprobados. Revisiones independientes del contrato y reintento aprobadas.
 
-## Siguientes pasos de cierre
+## Pasos de cierre planteados en aquel incremento
 
-1. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
-2. Completar I07 y evaluar con modelos reales la estrategia de evidencia estructural y las nuevas instrucciones de preparación.
-3. Corregir la comprobación literal restante de I11 y el recuento anidado de
-   I17; revisar la estrategia de evidencia de requisitos estructurales.
+La ejecución y los resultados de estos pasos constan en los incrementos
+posteriores y en el cierre final de este documento.
+
+1. Conservar los cotejos aprobados de I03–I05, I07, I11 e I16 al finalizar I17.
+2. Evaluar el comportamiento integral de los modelos en I17; el cotejo de implementación de I07 está completo.
+3. Registrar la evaluación del contrato corregido de I11 y el recuento nativo de I17, incluidos fallos y métricas desconocidas.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;
    actualizar la documentación que describa comportamientos antiguos.
 5. Ejecutar la validación integral y las evaluaciones reales aplicables,
@@ -818,3 +821,139 @@ Verificación final del incremento (2026-12-18):
   edición/eliminación de proyectos, parada, entrevista, rutas, reanudación y móvil.
 - `bash -n factory/bin/siesta.sh`, `git diff --check` y revisión independiente:
   aprobados.
+
+
+## Cotejo final de implementación: I03, I04, I05, I07 e I11
+
+Una revisión independiente contrastó los criterios explícitos con los estados,
+prompts, journales y aserciones de regresión actuales. No quedan carencias de
+implementación en esas cinco issues; sus estados pasan a `Done`. Las evaluaciones
+integrales de modelos pertenecen a I17 y conservan sus resultados observados.
+
+- I03: `reviews.py` valida cada hallazgo y rechaza respuestas inválidas o evidencia
+  insuficiente. Normal/profundo conservan rondas, reparaciones, reintentos y
+  presupuesto. Ampliación de contexto comparte el único reintento. Los
+  consumidores invocan contraevidencia y adjudicación independiente, y las
+  reparaciones repiten comprobaciones antes de una revisión nueva.
+- I04: `phases.review()` entrega contratos/código/tests sin conversación del
+  autor, exige ambos especialistas antes del proxy y verifica reparaciones.
+  Los checkpoints activos revalidan contenido, configuración e informes
+  originales; las pruebas rechazan evidencia ausente o modificada.
+- I05: la ejecución ordena tests, revisión independiente y `post_issue()`.
+  Incluye requisitos previos comprometidos, excluye el historial del autor y
+  cuerpos futuros, y recupera/rechaza cambios antes de continuar. Las pruebas
+  cubren reparación regresiva, reanudación sin duplicar commits y declaración
+  obligatoria de revisión validada por diseño.
+- I07: cada aceptación tiene una issue y estrategia; Python valida dependencias,
+  preserva intención/criterios/cuerpos completados, registra la propuesta y
+  confirma los documentos antes de revisar otra vez. La fase 2b precede a la
+  implementación y los workers siguen sin poder modificar esos contratos.
+- I11: los cinco escenarios comprueban handoffs, acciones y límites mediante
+  estructura y eventos. Las 28 regresiones independientes aceptan paráfrasis,
+  rechazan campos ausentes/duplicados, conflictos, ejemplos citados y acciones
+  sin registros. Git/pytest reales comprueban finalización y documentos
+  protegidos. Las [evaluaciones reales](../../evaluations/2026-12-18-executor-handoff.md)
+  conservan resultados 3/5 y 4/5: dos implementaciones del segundo run superan
+  comprobaciones externas; la consulta restante incumple la prohibición de
+  shell del fixture. El resultado global de esos runs sigue siendo fallido.
+
+El primer run integral de este incremento pasó 937 tests en 233.170 s. Después
+se completaron las regresiones de métricas ausentes y del valor de veredicto;
+se ejecuta una suite final sobre esas correcciones. Las pruebas focales de
+métricas (59), diseño/actividad (45) y contrato worker (28) ya pasan, con
+revisión independiente de cada corrección.
+
+El revisor de preparación del primer proyecto cloud respondió `fail` dos veces
+cuando debía emitir `findings`. El gate mantuvo el bloqueo tras el único
+reintento. La corrección conserva el parser estricto y añade feedback fijo
+sobre los valores permitidos, sin reflejar valores no fiables del modelo.
+Dos regresiones confirman que el segundo informe queda en `findings`, pendiente
+de reparación, nunca convertido en aprobación. Las definiciones de los tres
+especialistas explicitan también los IDs completados suministrados por Python.
+
+Las métricas de validación de skills se guardan antes de eliminar su workspace
+transitorio. El evaluador suma registros nativos de raíz y escenarios, sin
+sumar presupuestos ni revisores dos veces. Ausencia de medición conserva el
+total desconocido; evidencia indexada desaparecida o malformada se rechaza.
+Un error de telemetría no sustituye la interrupción original ni pierde tiempo
+activo. La reanudación contrasta ambas fuentes, incluso si HEAD no cambia.
+
+
+## Cierre de I16: actividad y presupuesto coherentes
+
+La auditoría recorrió selector HTML, API, runner, CLI, política fijada, llamadas
+Pi, canal de estado y renderizado. Confirma fase/agente/modelo/ronda, elección
+normal/profunda antes de arrancar, controles bloqueados en ejecución, presupuestos
+20/60 y 40/120 persistidos y consumo de reintentos, reparaciones, proxy,
+adjudicación y escenarios. Tokens/coste siguen `null` y se muestran desconocidos.
+
+Se reprodujeron y corrigieron dos discrepancias: Activity ocultaba hallazgos
+minor/info aunque el motor los considera bloqueantes, y mostraba todavía los
+que la adjudicación había desestimado. Ahora refleja todos los pendientes.
+Además, parar un especialista de diseño con `DesktopShutdown`/`KeyboardInterrupt`
+no guardaba su tiempo. Ahora finaliza el intento y conserva el saldo antes de
+propagar la interrupción. La prueba de reanudación cobra 17 + 9 segundos, no las
+dos horas de espera. Otras pruebas agotan tiempo y reintentos sin conceder llamadas.
+
+Las siete regresiones independientes pasan, al igual que 99 pruebas existentes
+revisadas de presupuestos, consumidores y web. La suite de 937 tests del primer
+run ya incluye estas correcciones. Snake 5/5 y navegador aprobados: KB, nombres,
+edición/eliminación, parada, entrevista, modelos, reanudación y móvil sin errores.
+El párrafo obsoleto sobre tiempo perdido se corrigió en `docs/review-policy.md`.
+
+
+## Cierre de I10 e I17: evidencia actual y reanudación
+
+El cotejo final detectó dos aserciones del proxy que exigían la palabra inglesa
+`destination` aunque una paráfrasis respetase el protocolo. Se retiraron esas
+aserciones; siguen siendo obligatorios los marcadores de decisión y las citas
+explícitas solicitadas por los otros escenarios. Seis regresiones comprueban
+paráfrasis, aprobación citada, ambigüedad y contradicciones. Las 79 pruebas
+focales pasan y una nueva evaluación nativa pasa formato, simulación y los
+cuatro escenarios reales con `ollama/glm-5.3-flash:cloud`.
+
+La migración guardada ya no sustituye la evidencia de las revisiones: al
+reanudar un proyecto activo se recotejan las sesiones y la configuración.
+Evidencia registrada perdida o corrupta bloquea sin sobrescribir registros ni
+conceder presupuesto nuevo. Un cambio legítimo de modelo o definición exige
+una revisión nueva y conserva la sesión anterior. Los proyectos terminados
+siguen sin repetir llamadas, aprendizaje ni commits. Siete pruebas con Git
+real reprodujeron cinco fallos antes de corregirlos; después pasan las siete
+y las 60 pruebas relacionadas. Una revisión independiente aprobó el cambio.
+
+La [evaluación cloud final](../../evaluations/2026-12-18-final-acceptance.md)
+terminó con `VERIFY_PASSED`, cinco tests del producto y evidencia R1–R5. Pasaron
+los tres checks externos y cuatro entradas adicionales. Registró 25 llamadas
+nativas (20 raíz y cinco de escenarios), 341.241 segundos y cero intervenciones.
+La reanudación preservó HEAD y ambas fuentes de métricas. Una propuesta de skill
+falló su evaluación y quedó pendiente sin cambiar el veredicto del producto.
+Se conserva también el intento anterior fallido, con siete llamadas.
+
+El snapshot cloud precede a la corrección de migración y a los últimos ajustes
+de texto/escenarios; el registro enumera los archivos distintos y las pruebas
+que los cubren. Local y mixto no se ejecutaron: hay siete modelos instalados
+locales, pero ninguno registrado en el perfil Pi activo. Los escenarios worker
+conservan sus resultados reales 3/5 y 4/5; no se presenta el modelo como
+conforme en el escenario que usó shell pese a la restricción explícita.
+Tokens y coste permanecen desconocidos. Estas limitaciones no se esconden
+tras el resultado de la suite simulada.
+
+La documentación vigente refleja tres especialistas de diseño, IDs completados,
+contexto con manifiesto, todos los hallazgos bloqueantes y el tiempo activo
+persistido al interrumpir. El diseño anterior de verified-delivery se identifica
+como un incremento histórico, ampliado por el plan actual.
+
+
+Validación integral final (2026-12-18), después de la corrección de migración:
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: **958 tests,
+  228.203 segundos, exit 0**. Incluye las seis regresiones nuevas del proxy y
+  las siete de migración; registro local `/tmp/siesta-final-migration-full.log`.
+- Snake: 5/5; `web_smoke.mjs`: aprobado sin errores en esta auditoría. No hubo
+  cambios de interfaz posteriores a esas comprobaciones.
+- `bash -n factory/bin/siesta.sh`, enlaces Markdown locales y `git diff --check`:
+  aprobados. Revisión independiente de código y documentación: aprobada.
+
+Las 17 issues quedan cerradas con criterios y evidencia registrados. Se
+conservan explícitamente los casos reales fallidos y no ejecutados descritos
+arriba; el cierre no afirma compatibilidad universal de modelos.

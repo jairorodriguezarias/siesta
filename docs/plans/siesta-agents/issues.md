@@ -76,14 +76,14 @@ reanudación y aislamiento entre proyectos.
 
 ## Issue #3: Crear el mecanismo común de revisión y corrección
 
-**Estado:** In progress
+**Estado:** Done
 **Dependencias:** #1–#2.
 
 Auditoría actual: la contraevidencia ya se invoca desde las revisiones de código,
 con adjudicación independiente y nueva revisión. Las interrupciones gestionables
 de especialistas y proxy conservan su tiempo activo. Los manifiestos ya declaran
-fragmentos omitidos y la ampliación debe aportar evidencia adicional. Sigue
-pendiente el cierre integral de consumidores.
+fragmentos omitidos y la ampliación debe aportar evidencia adicional. Queda
+completado el cotejo de consumidores; ver la evidencia actual al final de la auditoría.
 Ver [auditoría de cierre](completion-audit.md).
 
 Implementar informes estructurados, validación de resultados, seguimiento de
@@ -122,12 +122,12 @@ agotamiento de intentos y conservación de límites al reanudar.
 
 ## Issue #4: Sustituir la revisión final por especialistas independientes
 
-**Estado:** In progress
+**Estado:** Done
 **Dependencias:** #3.
 
 Auditoría actual: revisión y checkpoint CLI validan contenido, configuración e
 informes originales. Corregidos los recortes ocultos de fuente y el vínculo con
-el presupuesto efectivo de contexto. Falta completar el cotejo integral de aceptación.
+el presupuesto efectivo de contexto. Cotejo de aceptación completado con revisión independiente.
 Ver [auditoría de cierre](completion-audit.md).
 
 Incorporar un revisor de integración y requisitos y otro de calidad del código.
@@ -179,13 +179,13 @@ cambios posteriores a una aprobación.
 
 ## Issue #5: Revisar cada issue antes de completarla
 
-**Estado:** In progress
+**Estado:** Done
 **Dependencias:** #3–#4.
 
 Auditoría actual: evidencia, mutaciones, disputas, recuperación y tiempo activo
 cotejados. Los planes pendientes exigen declaración de revisión; la migración
 conserva cuerpos históricos y aplica revisión extendida si falta. El diff ya
-respeta privacidad y el manifiesto declara fragmentos omitidos. Cierre integral abierto.
+respeta privacidad y el manifiesto declara fragmentos omitidos. Cotejo de aceptación completado; evaluación global en I17.
 Ver [auditoría de cierre](completion-audit.md).
 
 Introducir revisión independiente después de los tests y antes del registro de
@@ -275,7 +275,7 @@ cierre autónomo bloqueado.
 
 ## Issue #7: Ampliar la revisión del diseño y reparar el plan
 
-**Estado:** In progress
+**Estado:** Done
 **Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
 
 **Dependencias:** #3, #6.
@@ -429,11 +429,12 @@ Añadir `TEST.md` y escenarios ejecutables para `human-proxy`.
 
 ## Issue #11: Probar el ejecutor de issues
 
-**Estado:** In progress
+**Estado:** Done
 **Cotejo actual (2026-12-18):** eventos, handoffs y protección documental
-verificados; una nueva evaluación real descubre un falso rechazo por la frase
-literal `No implementation` en el caso de consulta sin resolver. Corregir esa
-comprobación y volver a validar el paquete; ver [auditoría de cierre](completion-audit.md).
+verificados con Git/pytest real. Los cinco escenarios usan estructura y eventos
+en lugar de frases literales; 28 regresiones independientes aprobadas. Las
+evaluaciones reales conservan incumplimientos del modelo y sus límites, sin
+convertirlos en aprobaciones; ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #5, #9.
 
 Añadir el paquete de pruebas de `issue-executor`.
@@ -620,8 +621,10 @@ La suite actual pasa con 638 tests; Snake y navegador también pasan.
 
 ## Issue #16: Mostrar agentes, revisiones y consumo de ejecución
 
-**Estado:** In progress
-**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+**Estado:** Done
+**Cotejo actual (2026-12-18):** presupuesto, consumidores y UI verificados;
+corregidos hallazgos ocultos y tiempo interrumpido del diseño. Ver
+[auditoría de cierre](completion-audit.md).
 
 **Dependencias:** #3, #15.
 
@@ -655,8 +658,10 @@ exit 0.
 
 ## Issue #17: Compatibilidad, validación integral y documentación
 
-**Estado:** In progress
-**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+**Estado:** Done
+**Cotejo de aceptación (2026-12-18):** completado; ver
+[auditoría de cierre](completion-audit.md) y
+[evaluación cloud final](../../evaluations/2026-12-18-final-acceptance.md).
 
 **Dependencias:** #1–#16.
 
@@ -686,3 +691,20 @@ registra los modelos efectivos. Suite Python: 475 tests, exit 0; Snake: 5/5;
 registra tres rutas, resultados externos y bloqueos sin atribuirles una
 aprobación. El caso local se ejecutó con un candidato previo a la corrección
 del parser y queda identificado como límite de esa evaluación.
+
+
+**Evidencia de cierre actual (2026-12-18):** siete regresiones de migración
+con Git real y 60 pruebas relacionadas pasan, con revisión independiente.
+El estado guardado se recoteja al reanudar un proyecto activo; las sesiones
+registradas perdidas/corruptas bloquean sin renovar límites. Cambiar modelos o
+definiciones exige revisión nueva, conservando evidencia e historial.
+El proyecto cloud terminó verificado, con cinco tests y siete comprobaciones
+externas, 25 llamadas nativas y reanudación sin nuevas llamadas ni commits.
+La evaluación declara el snapshot exacto anterior al último ajuste de migración
+cubierto por las regresiones. Local y mixto no ejecutados en este cierre: ningún
+modelo local está registrado en el perfil Pi activo. Las limitaciones y fallos
+de escenarios de modelos permanecen documentados, sin presentarlos como éxitos.
+
+Suite integral final tras esas correcciones: **958 tests, 228.203 s, exit 0**;
+Snake 5/5 y navegador aprobados en la auditoría, sin cambios posteriores de UI.
+Revisión independiente y comprobaciones de shell, enlaces y diff aprobadas.

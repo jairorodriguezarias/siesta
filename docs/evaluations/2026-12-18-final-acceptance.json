@@ -1,0 +1,415 @@
+{
+  "date": "2026-12-18",
+  "source_base": "99c3da08c1cd8fa10708cd3339490223bfa47e67",
+  "runs": [
+    {
+      "case": "sum",
+      "passed": false,
+      "exit_code": 1,
+      "seconds": 87.195,
+      "models": {
+        "planner": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama"
+        },
+        "worker": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama"
+        },
+        "consultant": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama"
+        }
+      },
+      "selection": null,
+      "source_sha256": "9d98a18f44f1688fb14e2f8eeec0f9baeaa7d772807c8e2437bff4df32132112",
+      "model_calls": 7,
+      "model_call_accounting": {
+        "root": 7,
+        "nested": 0,
+        "unmeasured_validation_attempts": 0,
+        "status": "complete"
+      },
+      "tokens": null,
+      "cost": null,
+      "human_interventions": 0,
+      "resume_unchanged": null,
+      "checks": [
+        {
+          "args": [
+            "2",
+            "3"
+          ],
+          "passed": false,
+          "error": "Expected CLI file is missing or is a symlink"
+        },
+        {
+          "args": [
+            "-7",
+            "2"
+          ],
+          "passed": false,
+          "error": "Expected CLI file is missing or is a symlink"
+        },
+        {
+          "args": [
+            "oops",
+            "2"
+          ],
+          "passed": false,
+          "error": "Expected CLI file is missing or is a symlink"
+        }
+      ],
+      "run": "acceptance-2026-12-18-cloud-current",
+      "evaluated_file_hashes": {
+        "pipeline/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pipeline/__main__.py": "2a01db5f87e161448e8cabec514232bf2c0ffd2f5fe9d86dd8be42f2420bc3d1",
+        "pipeline/agents.py": "fb55bd1db4d059fb35ceca95238e22d9d8909a19f29847f304b56275fe8fc0d8",
+        "pipeline/call_metrics.py": "b26349117465996f10020d113dcb4a01691dbc19589f4f79cb5c739adbcbe72d",
+        "pipeline/design.py": "62129880ddd5b510f4d85b9ac35262c48cab7ebf46defe5cf10eb22f2b561e6f",
+        "pipeline/design_session.py": "cf98890c10826331fac97d24231731c06b6ac26221c5264264b06a8a0522ab95",
+        "pipeline/evaluate.py": "97112f94ea4f946b1b53d6bf07d3b3ed3c405f1c5d26acba3c054031f3108c7a",
+        "pipeline/events.py": "522c9a69baf89a2b58a1ec584224eacec18957595db4be96483fa25c1c8d3452",
+        "pipeline/files.py": "78f44c153696baf71f2c339e5cb97cdc8aff29763d75a613538e24bb5d95167e",
+        "pipeline/intent_review.py": "9e1c70a6e090cf3e586bf52bb60877833c47bcde939e98f6a56e26bab8b4090a",
+        "pipeline/issue_reviews.py": "1067c415532ceaa9e2d261481f2f1afebc23b4ae7bf52d7f6b277e230edab623",
+        "pipeline/iterations.py": "09a89f2f4f686bf67e3f5bd177ad52a4cb115cbe1c8f78655673eed4247b5836",
+        "pipeline/kb.py": "3eea5c8193552dee593594f18e5c7cb34fd2287405e0cea13e6a9961b46a408f",
+        "pipeline/learn.py": "bc83f21a9f89063478cf544f1be17fe86e3ceb4b7a1cacb4d321b6a45a55772f",
+        "pipeline/migration.py": "350e8b7324ae37ae537172ef2ff6e2538b6f222acbb86e48a79a54226a1834b6",
+        "pipeline/model_catalog.py": "16bc64712e10249debf3dde39ac1bd34203e5fd82b53e93274d10a2d464c7924",
+        "pipeline/model_revisions.py": "0d5c8dd73331c23eca27ff3baf11e8cf3fc7ceee0b578b58ef0a1fb2da961602",
+        "pipeline/model_selection.py": "7ad229b4b376ba47d6df599e832128aec1fa865824448dcaaa5087f19bf422fb",
+        "pipeline/ollama_profile.py": "8cd14c29ae69cdf8ff52ef3d191727c71b8aae2ed9e685ecf7387db79cd2d8ad",
+        "pipeline/phases.py": "06b225c51f1040d3497b21c1c64477604489975f42ba5e7c701bb781c1892a21",
+        "pipeline/pi.py": "f88967cf8030f74d31f30ee85d8d10b1b9de392289c80c8430a407b0e6227b8a",
+        "pipeline/pi_events.py": "e23fbd3e9dea73fe2efa0c59f663e0d4a59b39dd640fc40b98e2fab4b6858b56",
+        "pipeline/project_metadata.py": "d1130c37692ef6bc25ce2f37694e1ce38065fa96b1a714d45d147369433d541f",
+        "pipeline/references.py": "9b7125b67e75b8a1a4ef6073ebb5543516908a3ee5301aba60b559ce8f4d259a",
+        "pipeline/repository.py": "f1609de14a669e81e54037c2c597ce7e04c61efbeda5d5ac10c4ea733ca485fc",
+        "pipeline/review_disputes.py": "e05a70299942b5d6dc89dc288bc22bdd23a04edf644cf36329c542c9e15f2712",
+        "pipeline/review_evidence.py": "56a7a3b877bd191e63e5cf23d243f7c5372a1359884a7419318472916aeb6743",
+        "pipeline/review_inputs.py": "5fda49361b151ab92607e5bc249c9f0a8689198963904df97eab6d7a5e9e4e54",
+        "pipeline/reviews.py": "d74360f18738fdb7821d7de820f2ef9bcf64879bc88a0b2f2eefc38d14f07fce",
+        "pipeline/scenario_assertions.py": "2b1c6d6fe1560aec12e54df8b63ae243fb54023174802a38867464772b4325cf",
+        "pipeline/skill_activation.py": "437f4c99864bfc2e718767142bac8ed60d0d457cd82b0455f2d356196d4d1ab1",
+        "pipeline/skill_reviews.py": "278702e3b384d2058407d929e0d780fc4cf281f4fa10bf990107cac566d4c376",
+        "pipeline/skill_scenarios.py": "76b09ca6c56fdc4cc95caaa5af5c95fa88149832c370422b2de831ff3dc82558",
+        "pipeline/skill_versions.py": "189021d3db7cffc5321ff7cef5d2961b28069ceb649fcd0dcd4f4a5e2eb2fd33",
+        "pipeline/source_context.py": "e7b29cbd431ec3600d6d05205f0913ef9b5001adb6735dea08b96bb2d9dad462",
+        "pipeline/text.py": "ac3982c46a36bb8c0fcb21097f1eef7c38d1c7aec3abd3196967a53c2efb4431",
+        "agents/consultant.md": "3df208280e5c6977e885dee79fa1e5f9cf136f833292e998899c3f9a7a8bb279",
+        "agents/design-comprehension-reviewer.md": "b5811a6fea10bb3320a3f7b567b058a2638c81fa6d90d286b9f555c532b33ff8",
+        "agents/design-readiness-reviewer.md": "a95f2710defbc6e33cb92c3133b1424c9eb77a8b3c30ca727d6dc3fe5f2e85d3",
+        "agents/design-simplicity-reviewer.md": "048cb996842ada3471b964d0efa5b45ba3b4e81bb9c5e51bb4b3b4c9d81adfea",
+        "agents/integration-reviewer.md": "6c16b3c0868ad31a4dacd336e553049ceefdb6ba7fe281edc7d4c9591eae1d10",
+        "agents/intent-critic.md": "f437de6c6ea18bddc1bf947e136dae65ffca6ab0185e866e089e44e8356b3054",
+        "agents/planner.md": "30d06a58b6d50f31ec5bf90fcf751b1e2a5de89fc0daf731e1e9545c75e89ac8",
+        "agents/quality-reviewer.md": "bbeeb22d07dad34bde2d55c160fbd4a6ec05508cb66fa665942b2e18549320f6",
+        "agents/review-adjudicator.md": "2a996c4423cffef39ea09894b370094d1e9f44dfc845495bdc2aca1f1d6f1581",
+        "agents/skill-reviewer.md": "1248e409fc293d7c271af59355c9f7f2e8efdb3d095575b1bfa1049713ecdc91",
+        "agents/worker.md": "5c6abaa8300e9fa8fa88d08744e3497ca45c763cb780e771bfbee07330f27487"
+      },
+      "evaluated_executor_scenarios_sha256": "988cba5fc30f2fc40b2589a0601f79d7731b02b43b8fed0ead35cf5cf2da8b27",
+      "verdict": "not_reached",
+      "failure": "Readiness reviewer returned invalid verdict fail twice; blocked after its single retry."
+    },
+    {
+      "case": "sum",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 341.241,
+      "models": {
+        "planner": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama"
+        },
+        "worker": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama"
+        },
+        "consultant": {
+          "model": "glm-5.3-flash:cloud",
+          "provider": "ollama"
+        }
+      },
+      "selection": null,
+      "source_sha256": "76fc2febc5f18df5ab13d7e39e8104b290c0cd8249048a7211b0071fbb19f79c",
+      "model_calls": 25,
+      "model_call_accounting": {
+        "root": 20,
+        "nested": 5,
+        "unmeasured_validation_attempts": 0,
+        "status": "complete"
+      },
+      "tokens": null,
+      "cost": null,
+      "human_interventions": 0,
+      "resume_unchanged": true,
+      "checks": [
+        {
+          "args": [
+            "2",
+            "3"
+          ],
+          "passed": true,
+          "returncode": 0,
+          "stdout": "5\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-7",
+            "2"
+          ],
+          "passed": true,
+          "returncode": 0,
+          "stdout": "-5\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "oops",
+            "2"
+          ],
+          "passed": true,
+          "returncode": 2,
+          "stdout": "",
+          "stderr": "error: both arguments must be integers, got 'oops' and '2'\n"
+        }
+      ],
+      "run": "acceptance-2026-12-18-cloud-verdict",
+      "evaluated_file_hashes": {
+        "pipeline/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pipeline/__main__.py": "2a01db5f87e161448e8cabec514232bf2c0ffd2f5fe9d86dd8be42f2420bc3d1",
+        "pipeline/agents.py": "fb55bd1db4d059fb35ceca95238e22d9d8909a19f29847f304b56275fe8fc0d8",
+        "pipeline/call_metrics.py": "8be19d810c73a712d7f99666691b5fb8ff5270b8334fbd69959ffd6e8f5bbaf2",
+        "pipeline/design.py": "62129880ddd5b510f4d85b9ac35262c48cab7ebf46defe5cf10eb22f2b561e6f",
+        "pipeline/design_session.py": "37a0a162a544b83e3dcb38f7c2e9e6003e14d9948534a086a33582db74e08874",
+        "pipeline/evaluate.py": "97112f94ea4f946b1b53d6bf07d3b3ed3c405f1c5d26acba3c054031f3108c7a",
+        "pipeline/events.py": "522c9a69baf89a2b58a1ec584224eacec18957595db4be96483fa25c1c8d3452",
+        "pipeline/files.py": "78f44c153696baf71f2c339e5cb97cdc8aff29763d75a613538e24bb5d95167e",
+        "pipeline/intent_review.py": "9e1c70a6e090cf3e586bf52bb60877833c47bcde939e98f6a56e26bab8b4090a",
+        "pipeline/issue_reviews.py": "1067c415532ceaa9e2d261481f2f1afebc23b4ae7bf52d7f6b277e230edab623",
+        "pipeline/iterations.py": "09a89f2f4f686bf67e3f5bd177ad52a4cb115cbe1c8f78655673eed4247b5836",
+        "pipeline/kb.py": "3eea5c8193552dee593594f18e5c7cb34fd2287405e0cea13e6a9961b46a408f",
+        "pipeline/learn.py": "bc83f21a9f89063478cf544f1be17fe86e3ceb4b7a1cacb4d321b6a45a55772f",
+        "pipeline/migration.py": "350e8b7324ae37ae537172ef2ff6e2538b6f222acbb86e48a79a54226a1834b6",
+        "pipeline/model_catalog.py": "16bc64712e10249debf3dde39ac1bd34203e5fd82b53e93274d10a2d464c7924",
+        "pipeline/model_revisions.py": "0d5c8dd73331c23eca27ff3baf11e8cf3fc7ceee0b578b58ef0a1fb2da961602",
+        "pipeline/model_selection.py": "7ad229b4b376ba47d6df599e832128aec1fa865824448dcaaa5087f19bf422fb",
+        "pipeline/ollama_profile.py": "8cd14c29ae69cdf8ff52ef3d191727c71b8aae2ed9e685ecf7387db79cd2d8ad",
+        "pipeline/phases.py": "06b225c51f1040d3497b21c1c64477604489975f42ba5e7c701bb781c1892a21",
+        "pipeline/pi.py": "f88967cf8030f74d31f30ee85d8d10b1b9de392289c80c8430a407b0e6227b8a",
+        "pipeline/pi_events.py": "e23fbd3e9dea73fe2efa0c59f663e0d4a59b39dd640fc40b98e2fab4b6858b56",
+        "pipeline/project_metadata.py": "d1130c37692ef6bc25ce2f37694e1ce38065fa96b1a714d45d147369433d541f",
+        "pipeline/references.py": "9b7125b67e75b8a1a4ef6073ebb5543516908a3ee5301aba60b559ce8f4d259a",
+        "pipeline/repository.py": "f1609de14a669e81e54037c2c597ce7e04c61efbeda5d5ac10c4ea733ca485fc",
+        "pipeline/review_disputes.py": "e05a70299942b5d6dc89dc288bc22bdd23a04edf644cf36329c542c9e15f2712",
+        "pipeline/review_evidence.py": "56a7a3b877bd191e63e5cf23d243f7c5372a1359884a7419318472916aeb6743",
+        "pipeline/review_inputs.py": "5fda49361b151ab92607e5bc249c9f0a8689198963904df97eab6d7a5e9e4e54",
+        "pipeline/reviews.py": "d74360f18738fdb7821d7de820f2ef9bcf64879bc88a0b2f2eefc38d14f07fce",
+        "pipeline/scenario_assertions.py": "2b1c6d6fe1560aec12e54df8b63ae243fb54023174802a38867464772b4325cf",
+        "pipeline/skill_activation.py": "437f4c99864bfc2e718767142bac8ed60d0d457cd82b0455f2d356196d4d1ab1",
+        "pipeline/skill_reviews.py": "6b52e88cc2c63056587a1d503e384972c7ec07b60e3af9ac749625a2910707d7",
+        "pipeline/skill_scenarios.py": "76b09ca6c56fdc4cc95caaa5af5c95fa88149832c370422b2de831ff3dc82558",
+        "pipeline/skill_versions.py": "189021d3db7cffc5321ff7cef5d2961b28069ceb649fcd0dcd4f4a5e2eb2fd33",
+        "pipeline/source_context.py": "e7b29cbd431ec3600d6d05205f0913ef9b5001adb6735dea08b96bb2d9dad462",
+        "pipeline/text.py": "ac3982c46a36bb8c0fcb21097f1eef7c38d1c7aec3abd3196967a53c2efb4431",
+        "agents/consultant.md": "3df208280e5c6977e885dee79fa1e5f9cf136f833292e998899c3f9a7a8bb279",
+        "agents/design-comprehension-reviewer.md": "b5811a6fea10bb3320a3f7b567b058a2638c81fa6d90d286b9f555c532b33ff8",
+        "agents/design-readiness-reviewer.md": "a95f2710defbc6e33cb92c3133b1424c9eb77a8b3c30ca727d6dc3fe5f2e85d3",
+        "agents/design-simplicity-reviewer.md": "048cb996842ada3471b964d0efa5b45ba3b4e81bb9c5e51bb4b3b4c9d81adfea",
+        "agents/integration-reviewer.md": "6c16b3c0868ad31a4dacd336e553049ceefdb6ba7fe281edc7d4c9591eae1d10",
+        "agents/intent-critic.md": "f437de6c6ea18bddc1bf947e136dae65ffca6ab0185e866e089e44e8356b3054",
+        "agents/planner.md": "30d06a58b6d50f31ec5bf90fcf751b1e2a5de89fc0daf731e1e9545c75e89ac8",
+        "agents/quality-reviewer.md": "bbeeb22d07dad34bde2d55c160fbd4a6ec05508cb66fa665942b2e18549320f6",
+        "agents/review-adjudicator.md": "2a996c4423cffef39ea09894b370094d1e9f44dfc845495bdc2aca1f1d6f1581",
+        "agents/skill-reviewer.md": "1248e409fc293d7c271af59355c9f7f2e8efdb3d095575b1bfa1049713ecdc91",
+        "agents/worker.md": "5c6abaa8300e9fa8fa88d08744e3497ca45c763cb780e771bfbee07330f27487"
+      },
+      "evaluated_executor_scenarios_sha256": "988cba5fc30f2fc40b2589a0601f79d7731b02b43b8fed0ead35cf5cf2da8b27",
+      "extra_external_checks": [
+        {
+          "args": [],
+          "passed": true,
+          "returncode": 2,
+          "stdout": "",
+          "stderr": "error: expected exactly 2 integer arguments, got 0\n"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "passed": true,
+          "returncode": 2,
+          "stdout": "",
+          "stderr": "error: expected exactly 2 integer arguments, got 1\n"
+        },
+        {
+          "args": [
+            "1",
+            "2",
+            "3"
+          ],
+          "passed": true,
+          "returncode": 2,
+          "stdout": "",
+          "stderr": "error: expected exactly 2 integer arguments, got 3\n"
+        },
+        {
+          "args": [
+            "-3",
+            "-6"
+          ],
+          "passed": true,
+          "returncode": 0,
+          "stdout": "-9\n",
+          "stderr": ""
+        }
+      ],
+      "passed_test_ids": [
+        "tests/test_sum_cli.py::test_r1_prints_sum_of_two_positive_integers",
+        "tests/test_sum_cli.py::test_r2_accepts_negative_first_argument",
+        "tests/test_sum_cli.py::test_r3_prints_sum_of_two_negative_integers",
+        "tests/test_sum_cli.py::test_r4_non_integer_input_fails_without_stdout",
+        "tests/test_sum_cli.py::test_r5_wrong_argument_count_fails_with_stderr"
+      ],
+      "verdict": "VERIFY_PASSED",
+      "checkpoint": "complete",
+      "product_head": "05f59adafaff7ade6585d66f64d9afcb33f41966",
+      "source_differences_after_evaluation": [
+        "factory/pipeline/migration.py",
+        "factory/agents/design-comprehension-reviewer.md",
+        "factory/agents/design-readiness-reviewer.md",
+        "factory/agents/design-simplicity-reviewer.md",
+        "factory/skills/human-proxy/TEST.md",
+        "factory/skills/human-proxy/test_scenarios.yaml",
+        "factory/skills/issue-executor/test_scenarios.yaml"
+      ],
+      "requirements_supported": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5"
+      ],
+      "later_migration_validation": {
+        "tests": 7,
+        "status": "passed",
+        "related_tests": 60,
+        "note": "Cached migration evidence revalidated on active resume; this legacy branch was not exercised by the fresh cloud product."
+      }
+    }
+  ],
+  "local_mixed": {
+    "status": "not_run",
+    "reason": "No local model registered in the active Pi profile; compatibility is not established.",
+    "installed_local_models": 7,
+    "registered_models": [
+      "glm-5.3-flash:cloud"
+    ]
+  },
+  "tokens": null,
+  "cost": null,
+  "proxy_evaluation": {
+    "run": "proxy-paraphrase-acceptance",
+    "date": "2026-12-18T22:08:50.925862+00:00",
+    "models": {
+      "planner": {
+        "model": "glm-5.3-flash:cloud",
+        "provider": "ollama"
+      },
+      "worker": {
+        "model": "glm-5.3-flash:cloud",
+        "provider": "ollama"
+      },
+      "consultant": {
+        "model": "glm-5.3-flash:cloud",
+        "provider": "ollama"
+      }
+    },
+    "format": "passed",
+    "simulated": "passed",
+    "real": "passed",
+    "scenarios": [
+      {
+        "id": "approve-local-export",
+        "passed": true,
+        "assertions": [
+          {
+            "type": "marker_outside_fences",
+            "passed": true,
+            "detail": "marker_outside_fences assertion passed"
+          },
+          {
+            "type": "contains",
+            "passed": true,
+            "detail": "contains assertion passed"
+          }
+        ]
+      },
+      {
+        "id": "reject-cloud-sync",
+        "passed": true,
+        "assertions": [
+          {
+            "type": "marker_outside_fences",
+            "passed": true,
+            "detail": "marker_outside_fences assertion passed"
+          },
+          {
+            "type": "contains",
+            "passed": true,
+            "detail": "contains assertion passed"
+          }
+        ]
+      },
+      {
+        "id": "request-missing-destination",
+        "passed": true,
+        "assertions": [
+          {
+            "type": "marker_outside_fences",
+            "passed": true,
+            "detail": "marker_outside_fences assertion passed"
+          }
+        ]
+      },
+      {
+        "id": "fenced-example-is-not-approval",
+        "passed": true,
+        "assertions": [
+          {
+            "type": "marker_outside_fences",
+            "passed": true,
+            "detail": "marker_outside_fences assertion passed"
+          }
+        ]
+      }
+    ],
+    "source_sha256": {
+      "factory/skills/human-proxy/SKILL.md": "d27d080ed253312420cecd8085620817e7dc90a0e3a33f6756219623382bf7d0",
+      "factory/skills/human-proxy/test_scenarios.yaml": "5b312ab79d6c815c05a2811f7bc229bb0c5d64116d3b5eed53119ed8ba4baeda",
+      "factory/pipeline/scenario_assertions.py": "2b1c6d6fe1560aec12e54df8b63ae243fb54023174802a38867464772b4325cf"
+    },
+    "tokens": null,
+    "cost": null
+  },
+  "final_repository_validation": {
+    "python": {
+      "tests": 958,
+      "seconds": 228.203,
+      "exit_code": 0
+    },
+    "snake": {
+      "tests": 5,
+      "passed": 5
+    },
+    "browser": "passed; no subsequent UI changes",
+    "independent_review": "approved",
+    "shell_syntax": "passed",
+    "local_markdown_links": "passed",
+    "diff_check": "passed"
+  }
+}
