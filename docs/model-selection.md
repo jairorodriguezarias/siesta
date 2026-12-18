@@ -51,6 +51,18 @@ saved routes and lets you revise them before resuming. Active runs lock the
 controls. A changed selection records a revision in ignored project evidence,
 invalidates design, review and verification approvals, and reruns those gates.
 
+Changes are recorded in `.siesta/model-selection-revisions.json`. Before a
+changed route is published, Siesta saves a recoverable update in
+`.siesta/model-selection-update.json`, records its revision and invalidates the
+old approvals, checkpoint and verification verdict. Resume finishes an
+interrupted update once, without duplicating its revision. The CLI and desktop
+restore the pending choice; Pi uses only the published selection. Invalid or
+conflicting evidence stops recovery and is preserved for reconciliation.
+
+Revalidating a completed project preserves its completion identity across
+interruptions and failed verification. Passing revalidation restores the
+complete checkpoint without another completion commit or project-learning run.
+
 The desktop backend also exposes `GET /api/models`. It combines the exact IDs
 registered by the active Pi profile (`PI_CODING_AGENT_DIR` or Pi's default
 profile), Ollama's installed tags and the configured role defaults. An entry

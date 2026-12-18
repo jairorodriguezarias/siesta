@@ -13,14 +13,13 @@ import time
 from pathlib import Path
 
 from pipeline import (design, events, iterations, learn, migration, project_metadata, references,
-                      model_selection, reviews, skill_versions,
+                      model_revisions, model_selection, reviews, skill_versions,
                       phases, repository, text)
 from pipeline.kb import Graph
 from pipeline.pi import (CONFIG, FACTORY, GLOBAL_KB, ROLE, _declared_context,
                          warn_if_context_mismatch, err, log, ok, phase, warn)
 
-PHASE_ORDER = ["initialized", "phase-0", "phase-1", "phase-2", "phase-3",
-               "phase-4", "phase-5", "complete"]
+PHASE_ORDER = repository.PHASE_ORDER
 
 # Run evidence stays on disk (learn.py reads these inputs) but is never
 # product — every pattern here is also what `git clean -fd` (no -x)
@@ -161,10 +160,10 @@ def _selection_for_project(args) -> dict:
             overrides = json.loads(args.model_selection.read_text())
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"could not read model selection: {args.model_selection}") from exc
-        saved = model_selection.load_project(args.proj)
+        saved = model_selection.resume_project(args.proj)
         return model_selection.from_overrides(
             overrides, role_defaults=(saved or {}).get("role_defaults", ROLE))
-    saved = model_selection.load_project(args.proj)
+    saved = model_selection.resume_project(args.proj)
     return saved or model_selection.normalize_selection({}, role_defaults=ROLE)
 
 
@@ -215,7 +214,10 @@ def _failure_learn(args, e) -> None:
     except RuntimeError:
         changed = True
     if changed:
+        revalidation = state.get(model_revisions.REVALIDATION_KEY)
         state.clear()
+        if revalidation is True:
+            state[model_revisions.REVALIDATION_KEY] = True
         repository.save_state(proj, state)
         (proj / 'verify_verdict.txt').write_text('VERIFY_FAILED\n')
         # A failed resume may still be at phase 2 while revalidating old
@@ -245,24 +247,6 @@ def _failure_learn(args, e) -> None:
     err("Pipeline failed. KB updated with failure details.")
 
 
-def _invalidate_model_approvals(proj: Path, previous: dict | None,
-                                current: dict, checkpoint: Path) -> bool:
-    """A changed route requires fresh design, review and verification evidence."""
-    if previous is None or previous == current:
-        return False
-    log("Model selection changed — invalidating design, review and verification approvals")
-    saved_state = repository.load_state(proj)
-    saved_state.pop("reviewed_product", None)
-    saved_state.pop("verified_product", None)
-    repository.save_state(proj, saved_state)
-    if checkpoint.exists():
-        value = checkpoint.read_text().strip()
-        if value in PHASE_ORDER and PHASE_ORDER.index(value) > PHASE_ORDER.index("phase-2"):
-            checkpoint.write_text("phase-2\n")
-    (proj / "verify_verdict.txt").unlink(missing_ok=True)
-    return True
-
-
 def _run(args) -> None:
     idea = args.idea
     proj = args.proj
@@ -285,8 +269,9 @@ def _run(args) -> None:
     reviews.pin_project_policy(proj, getattr(args, "review_policy", None))
     previous_selection = model_selection.load_project(proj)
     model_selection.save_project(proj, args.model_selection_data)
-    selection_changed = _invalidate_model_approvals(
-        proj, previous_selection, args.model_selection_data, checkpoint)
+    selection_changed = previous_selection is not None and previous_selection != args.model_selection_data
+    if selection_changed:
+        log("Model selection changed — design, review and verification approvals invalidated")
     _warn_context_mismatches(args.model_selection_data)
     proj.mkdir(parents=True, exist_ok=True)
     if getattr(args, 'name', None) is not None:
@@ -320,11 +305,16 @@ def _run(args) -> None:
         checkpoint.write_text("initialized\n")
     entry_pending = (set(repository.read_plan(proj)) - repository.completed_issues(proj)
                      if was_existing and (proj / "issues.md").is_file() else set())
-    completed_recheck_only = was_complete and not args.iterate and not entry_pending
+    state_at_entry = repository.load_state(proj) if was_existing else {}
+    was_complete = was_complete or state_at_entry.get(model_revisions.REVALIDATION_KEY) is True
+    if entry_pending:
+        model_revisions.finish_revalidation(proj)
+    new_iteration = bool(args.iterate and (iterations.latest_request(proj) or {}).get('request')
+                         != args.iterate.strip())
+    completed_recheck_only = was_complete and not new_iteration and not entry_pending
     migrated = migration.prepare(proj, was_existing=was_existing,
                                  was_complete=completed_recheck_only,
                                  legacy_configuration=legacy_configuration)
-    state_at_entry = repository.load_state(proj) if was_existing else {}
     current_product = repository.fingerprint(proj) if was_existing else None
     if (completed_recheck_only and not selection_changed
             and (proj / "verify_verdict.txt").is_file()
@@ -332,6 +322,7 @@ def _run(args) -> None:
             and state_at_entry.get("reviewed_product") == current_product
             and state_at_entry.get("verified_product") == current_product):
         log("Project already complete (resume mode) — no completion or learning work repeated")
+        model_revisions.finish_revalidation(proj)
         _summary(proj, name, kb, [])
         return
 
@@ -387,6 +378,8 @@ def _run(args) -> None:
 
     if args.iterate:
         iterations.prepare(proj, args.iterate, kb)
+        if not completed_recheck_only:
+            model_revisions.finish_revalidation(proj)
 
     # Checkpoints record traversed phases; the issue ledger proves completion.
     repository.require_clean(proj)
@@ -483,6 +476,7 @@ def _run(args) -> None:
             checkpoint.write_text("phase-4\n")
             raise RuntimeError("Completed project did not pass revalidation")
         checkpoint.write_text("complete\n")
+        model_revisions.finish_revalidation(proj)
         log("Completed project revalidated — completion and learning records preserved")
         _summary(proj, name, kb, blocked)
         return
@@ -522,6 +516,7 @@ def _run(args) -> None:
         err("Project incomplete; resume will retry pending work")
         raise SystemExit(1)
     mark("complete")
+    model_revisions.finish_revalidation(proj)
 
     # ─── Summary ─────────────────────────────────────────────────────────
     ok("Siesta pipeline complete!")

@@ -107,7 +107,7 @@ class Desktop:
         except FileNotFoundError:
             from ..pi import ROLE
             defaults = ROLE
-        selected = selections.load_project(project) or selections.normalize_selection(
+        selected = selections.resume_project(project) or selections.normalize_selection(
             {}, role_defaults=defaults)
         documents = []
         for document in DOCUMENTS:
@@ -266,7 +266,7 @@ class Desktop:
             try:
                 from .. import model_selection as selections
                 defaults = json.loads((self.factory / 'config' / 'models.json').read_text())
-                existing = selections.load_project(project_path)
+                existing = selections.resume_project(project_path)
                 normalized = selections.from_overrides(model_selection,
                                                        role_defaults=(existing or {}).get(
                                                            'role_defaults', defaults))

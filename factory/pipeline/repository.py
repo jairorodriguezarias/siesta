@@ -9,6 +9,9 @@ from pathlib import Path
 
 from pipeline import text
 
+PHASE_ORDER = ['initialized', 'phase-0', 'phase-1', 'phase-2', 'phase-3',
+               'phase-4', 'phase-5', 'complete']
+
 _REVIEW_DECLARATION = re.compile(
     r"(?im)^[ \t]*(?:\*\*)?Review[ \t]*:[ \t]*(?:\*\*)?(.*?)[ \t]*$")
 _EXTENDED_REVIEW_RISK = re.compile(

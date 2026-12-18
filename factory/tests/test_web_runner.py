@@ -116,6 +116,35 @@ class DesktopTests(unittest.TestCase):
             self.desktop.start('Original idea', project='imported-project',
                                model_selection=overrides)
 
+    def test_resume_form_keeps_an_interrupted_model_choice(self):
+        from pipeline import model_selection
+        from test_model_selection_transactions import fail_replace
+        project = self.factory / 'projects/interrupted-project'
+        project.mkdir(parents=True)
+        (project / '.pipeline-idea').write_text('Original idea')
+        defaults = {role: {'model': 'default-model', 'provider': 'ollama'}
+                    for role in model_selection.ROLES}
+        (self.factory / 'config').mkdir()
+        (self.factory / 'config/models.json').write_text(json.dumps(defaults))
+        original = model_selection.normalize_selection({}, role_defaults=defaults)
+        overrides = {'phases': {'planning': {'model': 'pending-model', 'provider': 'ollama'}}}
+        changed = model_selection.normalize_selection(overrides, role_defaults=defaults)
+        model_selection.save_project(project, original)
+        with fail_replace(project / '.siesta/model-selection.json'):
+            with self.assertRaises(OSError):
+                model_selection.save_project(project, changed)
+        self.assertEqual(self.desktop.project('interrupted-project')['model_selection'], changed)
+        self.assertEqual(model_selection.load_project(project), original)
+        process = Mock()
+        process.poll.return_value = 0
+        with patch('pipeline.web.runner.subprocess.Popen', return_value=process) as launch, \
+             patch('pipeline.model_catalog.catalog', return_value={'models': []}):
+            self.desktop.start('Original idea', project='interrupted-project',
+                               model_selection=overrides)
+        command = launch.call_args.args[0]
+        selection = json.loads(Path(command[command.index('--model-selection') + 1]).read_text())
+        self.assertEqual(selection['phases'], changed['phases'])
+
     def test_stop_handles_process_exiting_before_forced_kill(self):
         run = self.launch("print('done')")
         self.wait_for(lambda s: s['returncode'] is not None)

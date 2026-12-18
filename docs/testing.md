@@ -41,6 +41,9 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   requests, immutable prior issues and evidence for old and new requirement IDs.
 - Persisted review call/time budgets, model picker routes, skill activation
   recovery and legacy issue revalidation without duplicate completion nodes.
+- Model-selection write failures and interrupted publication of revisions,
+  approvals, checkpoints and routes; pending choices restored by CLI/desktop;
+  completed-product revalidation without repeated completion or learning.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It

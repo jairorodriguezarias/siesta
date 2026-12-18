@@ -160,11 +160,10 @@ class ProjectPersistence(unittest.TestCase):
             self.assertEqual(len(revisions), 1)
             self.assertEqual(revisions[0]["previous"], original)
             self.assertEqual(revisions[0]["current"], changed)
-            self.assertTrue(__main__._invalidate_model_approvals(
-                project, original, changed, checkpoint))
             self.assertEqual(checkpoint.read_text().strip(), "phase-2")
             self.assertFalse((project / "verify_verdict.txt").exists())
-            self.assertEqual(repository.load_state(project), {"other": "kept"})
+            self.assertEqual(repository.load_state(project), {
+                "other": "kept", "model_revalidation": True})
             save_project(project, changed)
             self.assertEqual(len(json.loads((project / ".siesta/model-selection-revisions.json").read_text())), 1)
 
@@ -178,6 +177,20 @@ class ProjectPersistence(unittest.TestCase):
             self.assertEqual(path, project / ".siesta" / "model-selection.json")
             self.assertEqual(load_project(project), selection)
             self.assertEqual(DEFAULTS["planner"]["model"], "planner-default")
+
+    def test_changing_one_project_does_not_modify_another_or_global_defaults(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = Path(directory) / 'first', Path(directory) / 'second'
+            original = normalize_selection({}, role_defaults=DEFAULTS)
+            save_project(first, original)
+            save_project(second, original)
+            changed = normalize_selection({'phases': {'planning': {
+                'model': 'first-only-planner', 'provider': 'ollama'}}}, role_defaults=DEFAULTS)
+            save_project(first, changed)
+            self.assertEqual(load_project(first), changed)
+            self.assertEqual(load_project(second), original)
+            self.assertFalse((second / '.siesta/model-selection-revisions.json').exists())
+            self.assertEqual(DEFAULTS, original['role_defaults'])
 
     def test_missing_saved_selection_returns_none(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -202,6 +215,21 @@ class ProjectPersistence(unittest.TestCase):
             save_project(project, selection)
             args = type("Args", (), {"model_selection": None, "proj": project})()
             self.assertEqual(__main__._selection_for_project(args), selection)
+
+    def test_cli_resume_keeps_the_pending_model_choice(self):
+        from test_model_selection_transactions import fail_replace
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            original = normalize_selection({}, role_defaults=DEFAULTS)
+            changed = normalize_selection({'phases': {'planning': {
+                'model': 'pending-planner', 'provider': 'ollama'}}}, role_defaults=DEFAULTS)
+            save_project(project, original)
+            with fail_replace(project / '.siesta/model-selection.json'):
+                with self.assertRaises(OSError):
+                    save_project(project, changed)
+            self.assertEqual(load_project(project), original)
+            args = type('Args', (), {'model_selection': None, 'proj': project})()
+            self.assertEqual(__main__._selection_for_project(args), changed)
 
     def test_saved_route_is_used_and_recorded_for_a_project_call(self):
         with tempfile.TemporaryDirectory() as directory:

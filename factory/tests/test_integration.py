@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from uuid import uuid4
 
-from pipeline import phases
+from pipeline import model_selection, phases
 
 FACTORY = Path(__file__).resolve().parent.parent
 GIT_ENV = {"GIT_AUTHOR_NAME": "Siesta Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
@@ -975,6 +975,55 @@ class PipelineRun(unittest.TestCase):
         self.assertEqual(len(self.kb("factory/kb/global-graph.json")["nodes"]), global_before)
         self.assertIn("--model new-review-model", (self.tmp / "pi_calls.log").read_text())
         self.assertEqual((proj / ".pipeline-checkpoint").read_text().strip(), "complete")
+
+    def test_interrupted_completed_model_revision_resumes_without_repeating_completion(self):
+        from test_model_selection_transactions import fail_replace
+        first = self.siesta('--auto', self.idea)
+        self.assertEqual(first.returncode, 0, first.stderr[-3000:])
+        proj = self.proj()
+        global_before = len(self.kb('factory/kb/global-graph.json')['nodes'])
+        saved = model_selection.load_project(proj)
+        changed = model_selection.normalize_selection({'phases': {'review': {
+            'model': 'new-review-model', 'provider': 'ollama'}}},
+            role_defaults=saved['role_defaults'])
+        with fail_replace(proj / '.pipeline-checkpoint', after=True, error=KeyboardInterrupt()):
+            with self.assertRaises(KeyboardInterrupt):
+                model_selection.save_project(proj, changed)
+        self.assertEqual(model_selection.load_project(proj), saved)
+        (self.tmp / 'pi_calls.log').write_text('')
+        resumed = self.siesta('--auto', self.idea)
+        self.assertEqual(resumed.returncode, 0, resumed.stderr[-3000:])
+        self.assertEqual(model_selection.load_project(proj), changed)
+        self.assertIn('--model new-review-model', (self.tmp / 'pi_calls.log').read_text())
+        history = json.loads((proj / '.siesta/model-selection-revisions.json').read_text())
+        self.assertEqual(len(history), 1)
+        log = subprocess.run(['git', '-C', str(proj), 'log', '--oneline'],
+                             capture_output=True, text=True).stdout
+        self.assertEqual(log.count('Project verified'), 1)
+        self.assertEqual(len(self.kb('factory/kb/global-graph.json')['nodes']), global_before)
+        self.assertEqual((proj / '.pipeline-checkpoint').read_text().strip(), 'complete')
+
+    def test_failed_model_revalidation_keeps_completion_identity_on_resume(self):
+        first = self.siesta('--auto', self.idea)
+        self.assertEqual(first.returncode, 0, first.stderr[-3000:])
+        proj = self.proj()
+        choice = self.tmp / 'changed-models.json'
+        choice.write_text(json.dumps({'phases': {'review': {
+            'model': 'new-review-model', 'provider': 'ollama'}}}))
+        failed = self.siesta('--auto', '--model-selection', str(choice), self.idea,
+                             scenario='verify_fails')
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual((proj / '.pipeline-checkpoint').read_text().strip(), 'phase-4')
+        global_after_failure = len(self.kb('factory/kb/global-graph.json')['nodes'])
+        (self.tmp / 'pi_calls.log').write_text('')
+        resumed = self.siesta('--auto', self.idea)
+        self.assertEqual(resumed.returncode, 0, resumed.stderr[-3000:])
+        log = subprocess.run(['git', '-C', str(proj), 'log', '--oneline'],
+                             capture_output=True, text=True).stdout
+        self.assertEqual(log.count('Project verified'), 1)
+        self.assertNotIn('You are the factory-learner', (self.tmp / 'pi_calls.log').read_text())
+        self.assertEqual(len(self.kb('factory/kb/global-graph.json')['nodes']), global_after_failure)
+        self.assertEqual((proj / '.pipeline-checkpoint').read_text().strip(), 'complete')
 
     def test_generated_project_has_hygiene_gitignore(self):
         # #7: `git add -A` must not commit .DS_Store/__pycache__/checkpoint

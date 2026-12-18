@@ -1,8 +1,5 @@
 """Validated, project-local model routes with phase and agent precedence."""
 import json
-import hashlib
-import os
-from datetime import datetime, timezone
 from pathlib import Path
 
 from pipeline.agents import AGENTS
@@ -114,35 +111,13 @@ def load_project(project: Path) -> dict | None:
 
 
 def save_project(project: Path, selection: dict) -> Path:
-    """Atomically persist a normalized selection in the project's evidence."""
-    normalized = normalize_selection(selection)
-    path = project_path(project)
-    if (path.parent.is_symlink() or path.is_symlink()
-            or path.with_suffix(".tmp").is_symlink()):
-        raise ValueError(f"model selection path cannot be a symlink: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    previous = load_project(project)
-    revisions = Path(project) / REVISION_FILE
-    if (previous is not None and previous != normalized
-            and (revisions.is_symlink() or revisions.with_suffix(".tmp").is_symlink())):
-        raise ValueError("model selection revision path cannot be a symlink")
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(normalized, indent=2, sort_keys=True) + "\n")
-    temporary.replace(path)
-    if previous is not None and previous != normalized:
-        try:
-            history = json.loads(revisions.read_text())
-            if not isinstance(history, list):
-                raise ValueError("model selection revision history must be a list")
-        except FileNotFoundError:
-            history = []
-        digest = lambda value: hashlib.sha256(
-            json.dumps(value, sort_keys=True).encode()).hexdigest()
-        history.append({"at": datetime.now(timezone.utc).isoformat(),
-                        "previous_sha256": digest(previous),
-                        "current_sha256": digest(normalized),
-                        "previous": previous, "current": normalized})
-        staged = revisions.with_suffix(".tmp")
-        staged.write_text(json.dumps(history, indent=2, sort_keys=True) + "\n")
-        os.replace(staged, revisions)
-    return path
+    """Record a recoverable revision and invalidate approvals before publishing."""
+    from pipeline.model_revisions import save
+    return save(project, selection)
+
+
+def resume_project(project: Path) -> dict | None:
+    """Read the intended selection for launch; active Pi calls use load_project."""
+    from pipeline.model_revisions import pending
+    update = pending(Path(project))
+    return update['revision']['current'] if update else load_project(project)

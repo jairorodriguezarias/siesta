@@ -218,6 +218,7 @@ model routing and actual skill attachments aligned. Preserve license notices.
 | [`pipeline/learn.py`](factory/pipeline/learn.py) | Per-issue and project learning |
 | [`pipeline/skill_activation.py`](factory/pipeline/skill_activation.py) | Independent skill validation and activation |
 | [`pipeline/model_catalog.py`](factory/pipeline/model_catalog.py) | Pi/Ollama model discovery and compatibility checks |
+| [`pipeline/model_revisions.py`](factory/pipeline/model_revisions.py) | Recoverable model-selection changes and approval invalidation before route publication |
 | [`pipeline/migration.py`](factory/pipeline/migration.py) | Legacy project evidence and revalidation |
 | [`factory/tests/`](factory/tests/) | Unit, real-Git and fake-Pi integration tests |
 
