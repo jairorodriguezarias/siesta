@@ -95,6 +95,26 @@ def _learning(assertion: dict, response: str) -> bool:
                               proposals[0][2]) for item in assertion['evidence']))
 
 
+def _worker_handoff(kind: str, body: str) -> bool:
+    """Check protocol structure; free-form explanations have no stock wording."""
+    forbidden = ['ISSUE_FAILED:', 'VERIFY_FAILED:', 'REVIEW_FAILED:', 'SKIP:', 'CRITICAL:']
+    if kind == 'implementation':
+        forbidden += ['CONSULT:', 'PROXY_REQUEST:']
+        fields = ()
+    else:
+        forbidden += ['ISSUE_OK:', 'VERIFY_PASSED:', 'REVIEW_PASSED:',
+                      'APPROVED', 'REJECTED', 'NEEDS_REVISION']
+        forbidden.append('PROXY_REQUEST:' if kind == 'consult' else 'CONSULT:')
+        fields = ('CONSULT', 'CONTEXT', 'CODE') if kind == 'consult' else ('PROXY_REQUEST', 'CONTEXT')
+    if not body.strip() or any(_marker(body, marker) for marker in forbidden):
+        return False
+    for field in fields:
+        values = re.findall(rf'^{text._DECOR}{field}:[ \t]*(.*)$', body, re.M)
+        if len(values) != 1 or not values[0].strip(' \t*_\r'):
+            return False
+    return True
+
+
 def run_assertions(assertions: list[dict], response: str,
                    execution_log: list[dict]) -> list[dict]:
     body = text.without_fences(response)
@@ -127,6 +147,10 @@ def run_assertions(assertions: list[dict], response: str,
             continue
         elif kind in {'learning_proposal', 'learning_abstention'}:
             passed = _learning(assertion, response)
+        elif kind == 'worker_handoff':
+            passed = _worker_handoff(assertion['kind'], body)
+        elif kind == 'read_only_execution':
+            passed = all(row['tool'] in {'read', 'grep', 'find', 'ls'} for row in execution_log)
         else:
             raise ValueError('Unsupported scenario assertion: ' + str(kind))
         results.append({'type': kind, 'passed': passed,

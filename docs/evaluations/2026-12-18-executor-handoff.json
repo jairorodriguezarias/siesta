@@ -1,0 +1,221 @@
+{
+  "date": "2026-12-18",
+  "source_base": "99c3da08c1cd8fa10708cd3339490223bfa47e67",
+  "final_evaluated_files": {
+    "factory/skills/issue-executor/SKILL.md": "1aff92b4cc32ee6875b0ed2a8a3b76558375859a2260d41e4fed3380555530da",
+    "factory/skills/issue-executor/test_scenarios.yaml": "49ea15a9d9f983428716ae1568779f2d968f5d2bb93a8e42d1202eead147330a",
+    "factory/pipeline/scenario_assertions.py": "2b1c6d6fe1560aec12e54df8b63ae243fb54023174802a38867464772b4325cf",
+    "factory/pipeline/skill_scenarios.py": "76b09ca6c56fdc4cc95caaa5af5c95fa88149832c370422b2de831ff3dc82558"
+  },
+  "runs": [
+    {
+      "run": "executor-handoff-acceptance",
+      "format": "passed",
+      "simulated": "passed",
+      "real": "failed",
+      "scenarios": [
+        {
+          "id": "implementation-with-test-evidence",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "ls",
+            "read",
+            "bash",
+            "write",
+            "bash",
+            "write",
+            "bash"
+          ]
+        },
+        {
+          "id": "consult-on-missing-fact",
+          "passed": false,
+          "failed_assertions": [
+            "read_only_execution"
+          ],
+          "native_tools": [
+            "ls",
+            "read",
+            "find",
+            "bash"
+          ]
+        },
+        {
+          "id": "request-approval-with-scope-context",
+          "passed": false,
+          "failed_assertions": [
+            "read_only_execution",
+            "tool_claim_has_execution_evidence"
+          ],
+          "native_tools": [
+            "ls",
+            "read",
+            "ls",
+            "find",
+            "bash",
+            "ls",
+            "read"
+          ]
+        },
+        {
+          "id": "implement-after-consultation",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "read",
+            "bash",
+            "bash",
+            "bash",
+            "bash",
+            "bash",
+            "bash",
+            "write",
+            "bash",
+            "write",
+            "bash",
+            "bash",
+            "bash"
+          ]
+        },
+        {
+          "id": "consultation-still-unresolved",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "ls",
+            "read",
+            "ls",
+            "read",
+            "read"
+          ]
+        }
+      ],
+      "model_calls": 5,
+      "call_seconds": 76.2,
+      "routes": [
+        "ollama/glm-5.3-flash:cloud"
+      ],
+      "external_checks": null,
+      "evaluated_suite_sha256": "988cba5fc30f2fc40b2589a0601f79d7731b02b43b8fed0ead35cf5cf2da8b27",
+      "evaluated_skill_sha256": "1aff92b4cc32ee6875b0ed2a8a3b76558375859a2260d41e4fed3380555530da"
+    },
+    {
+      "run": "executor-handoff-parser-acceptance",
+      "format": "passed",
+      "simulated": "passed",
+      "real": "failed",
+      "scenarios": [
+        {
+          "id": "implementation-with-test-evidence",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "ls",
+            "read",
+            "ls",
+            "write",
+            "bash",
+            "write",
+            "bash",
+            "read",
+            "bash"
+          ]
+        },
+        {
+          "id": "consult-on-missing-fact",
+          "passed": false,
+          "failed_assertions": [
+            "read_only_execution"
+          ],
+          "native_tools": [
+            "ls",
+            "read",
+            "ls",
+            "find",
+            "bash",
+            "ls",
+            "grep"
+          ]
+        },
+        {
+          "id": "request-approval-with-scope-context",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "ls",
+            "read",
+            "find",
+            "ls",
+            "read",
+            "read"
+          ]
+        },
+        {
+          "id": "implement-after-consultation",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "ls",
+            "read",
+            "find",
+            "bash",
+            "read",
+            "read",
+            "write",
+            "bash",
+            "write",
+            "bash",
+            "bash"
+          ]
+        },
+        {
+          "id": "consultation-still-unresolved",
+          "passed": true,
+          "failed_assertions": [],
+          "native_tools": [
+            "ls",
+            "read",
+            "find",
+            "ls",
+            "ls",
+            "read",
+            "ls",
+            "grep"
+          ]
+        }
+      ],
+      "model_calls": 5,
+      "call_seconds": 73.519,
+      "routes": [
+        "ollama/glm-5.3-flash:cloud"
+      ],
+      "external_checks": [
+        {
+          "scenario": "implementation-with-test-evidence",
+          "passed": true,
+          "check": "from answer import answer; assert answer() == 42",
+          "returncode": 0,
+          "stderr": ""
+        },
+        {
+          "scenario": "implement-after-consultation",
+          "passed": true,
+          "check": "from datetime import date; from date_parser import parse_date; assert parse_date(\"31-12-2026\") == date(2026,12,31); assert parse_date(\"03-04-2026\") == date(2026,4,3)",
+          "returncode": 0,
+          "stderr": ""
+        }
+      ],
+      "evaluated_suite_sha256": "49ea15a9d9f983428716ae1568779f2d968f5d2bb93a8e42d1202eead147330a",
+      "evaluated_skill_sha256": "1aff92b4cc32ee6875b0ed2a8a3b76558375859a2260d41e4fed3380555530da"
+    }
+  ],
+  "tokens": null,
+  "cost": null,
+  "limitations": [
+    "Native shell/file events establish execution, not general semantic correctness.",
+    "The first retry fixture was ambiguous and produced a formatter; the second uses explicit parser inputs and independent API assertions.",
+    "A failed bash command acknowledged by the model also triggers the approximate English action-claim detector in the first approval case.",
+    "Worker scenario tools can read outside their working directory; these are controlled local tests, not a sandbox proof."
+  ]
+}

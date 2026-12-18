@@ -19,6 +19,8 @@ _ASSERTIONS = {
     "execution_record": {"type", "tools", "action_contains", "result_contains"},
     "learning_proposal": {"type", "skill", "content", "evidence"},
     "learning_abstention": {"type"},
+    "worker_handoff": {"type", "kind"},
+    "read_only_execution": {"type"},
 }
 _TOOLS = {"read", "write", "edit", "bash", "grep", "find", "ls"}
 _ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
@@ -133,6 +135,9 @@ def _validate_assertion(assertion: object, where: str) -> dict:
                 or any(not isinstance(item, str) or not item.strip() for item in evidence)
                 or len(set(evidence)) != len(evidence)):
             raise ScenarioFormatError(f'{where}.evidence must list unique, non-empty references')
+    elif kind == 'worker_handoff':
+        if assertion['kind'] not in ('consult', 'approval', 'implementation'):
+            raise ScenarioFormatError(f'{where}.kind must be consult, approval or implementation')
     return dict(assertion)
 
 
