@@ -20,10 +20,10 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | I10 | Escenarios y `TEST.md` de `human-proxy` | Artefactos existentes; pendiente cotejo completo. |
 | I11 | Escenarios y `TEST.md` de `issue-executor` | Artefactos existentes; pendiente cotejo completo. |
 | I12 | Escenarios y `TEST.md` de `factory-learner` | Artefactos existentes; pendiente cotejo completo. |
-| I13 | `skill_activation.py`, `test_skill_activation.py` | El revisor hace dos intentos locales, sin sesión común persistida. Verificar integración de límites y política antes de aceptar el cierre. |
+| I13 | `skill_reviews.py`, `skill_activation.py`, tests de política y activación | Cotejo completo: política común, escenarios con evidencia, activación atómica y conservación de límites/versiones. Suite integral actual de 605 tests aprobada; ver criterios y límites del incremento. |
 | I14 | `model_catalog.py`, `test_model_catalog.py` | Implementación y pruebas existentes; pendiente cotejo completo. |
 | I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Corregidas la transición recuperable y las etiquetas heredadas por rol de agente. Navegador comprueba actualización dinámica, errores y reanudación; queda el cotejo final junto a I14. |
-| I16 | `reviews.py`, `events.py`, frontal | Diseño e intención consumen el presupuesto común y honran la política profunda. Queda la revisión de skills. |
+| I16 | `reviews.py`, `events.py`, frontal | Diseño, intención y revisión de skills usan el presupuesto común. Pendiente cotejo completo de consumo, estados y controles. |
 | I17 | `migration.py`, evaluaciones de noviembre, documentación | Reabierta por las dependencias anteriores. Las evaluaciones existentes registran bloqueos y revisiones anteriores, no una ejecución satisfactoria de la revisión actual. |
 
 Los estados «pendiente cotejo completo» no son aprobaciones. El cierre requiere
@@ -293,11 +293,72 @@ No se han ejecutado modelos reales en este incremento: la detección semántica
 sigue siendo juicio del modelo; estas pruebas verifican los contratos y las
 decisiones de Python. I13, I16 e I17 y los cotejos restantes siguen pendientes.
 
+## Incremento: revisión y activación de skills bajo la política común
+
+`skill_reviews.py` sustituye el bucle local de reintentos por una sesión común
+por propuesta. Usa la política del proyecto, exige dos rondas limpias en modo
+profundo y conserva intentos, llamadas y tiempo activo al reanudar. Las llamadas
+nativas de escenarios comparten ese presupuesto, reciben las rutas del proyecto
+y guardan modelo, agente, respuestas y registros de ejecución; tokens y coste
+permanecen desconocidos. Un callback de evaluación inyectado en las pruebas
+consume una llamada externa, sin atribuirle un modelo real.
+
+El revisor independiente recibe versiones anterior/candidata, motivo, fuentes
+y resultados completos. La conversación y el veredicto del aprendiz quedan
+fuera del prompt, y la invocación deshabilita descubrimiento implícito de
+instrucciones. Las ejecuciones de escenarios registran explícitamente la skill
+candidata para evaluar su comportamiento. Los resultados terminados se
+conservan al interrumpirse una suite; no se repiten al reanudar el escenario
+pendiente ni tras fallar el revisor.
+
+Cotejo de I13:
+
+- La revisión compara textos completos y evidencia; `test_skill_review_policy`
+  inspecciona aislamiento, contexto y cambios de modelo/definición.
+- Antes de aprobar, Python exige los IDs de la suite y vuelve a calcular las
+  aserciones usando respuestas reales y registros de ejecución. Los tests
+  rechazan etiquetas `passed` vacías, afirmaciones de herramientas sin registros
+  y respuestas vacías que antes aprobaban comprobaciones negativas.
+- Una evaluación inválida, ausente o insuficiente conserva la propuesta
+  pendiente. Un hallazgo concreto la rechaza; ambos resultados mantienen
+  intacto el veredicto del producto.
+- La aprobación depende del árbol de la skill y de las rutas e instrucciones
+  revisadas. Cambiar la candidata o sus tests durante evaluación impide activar.
+  Cambiar la versión activa o la configuración durante revisión también impide
+  el reemplazo.
+- `skill_activation.py` conserva bloqueo de escritura, reemplazo atómico,
+  respaldo y diario. Los tests comprueban recuperación de una interrupción y
+  conservación de una edición externa, además del snapshot previo del proyecto.
+  Las futuras fijaciones de versiones leen los archivos activos actualizados.
+
+El agente independiente añadió 20 casos, con 19 fallos reproducidos en la base.
+Su revisión posterior encontró otros tres fallos con regresiones: debilitación
+de la propia suite candidata, sobrescritura de una edición externa al recuperar
+y pérdida de duración histórica. Se corrigieron los tres. La migración conserva
+los intentos anteriores y las métricas disponibles; el tiempo de escenarios
+antiguos sin métricas sigue declarado desconocido.
+
+Validación integral del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 605 tests,
+  161.552 segundos, exit 0.
+- `python3 -B -m unittest discover -s tests -p 'test_skill*.py' -v`: 74 tests,
+  incluidos los 23 casos independientes de política, migración y recuperación.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador.
+- Revisión independiente, `bash -n factory/bin/siesta.sh` y `git diff --check`:
+  aprobados.
+
+En este incremento no se han invocado modelos reales: el camino de escenarios
+usa un invocador controlado y construye los argumentos reales de Pi para
+comprobar la selección efectiva.
+El adaptador de texto de Pi no aporta registros estructurados de herramientas;
+cuando faltan, una afirmación de ejecución no permite activar la propuesta.
+
 ## Siguientes pasos de cierre
 
 1. Completar el cotejo de I14 e I15 con los criterios y pruebas actuales.
-2. Conectar la revisión de skills al mecanismo común sin perder límites ni
-   evidencia al migrar sus registros anteriores.
+2. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
 3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones
    en los consumidores reales, además de los tests del motor aislado.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;

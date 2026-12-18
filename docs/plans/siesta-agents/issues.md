@@ -459,11 +459,18 @@ debilitan verificaciones o inventan herramientas. Suite completa: 445 tests,
 
 ## Issue #13: Revisar y activar automáticamente mejoras de skills
 
-**Estado:** In progress
-**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+**Estado:** Done
+**Cotejo actual (2026-12-18):** política y presupuesto comunes, evidencia de
+escenarios y recuperación validados; ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #3, #8, #12.
 
 Incorporar revisor independiente y validación antes de activar una mejora.
+
+`skill_reviews.py` conserva evaluación y revisión por propuesta, exige dos
+rondas limpias en modo profundo y carga las rutas del proyecto en escenarios.
+Los 74 tests de skills incluyen 23 casos independientes de política y
+recuperación; la suite actual pasa con 605 tests, además de Snake y navegador.
+La evaluación de modelos reales queda registrada por separado en I17.
 
 **Aceptación:**
 
