@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 from pipeline import (agents, design, intent_review, issue_reviews, learn,
-                      references, repository, review_evidence, review_inputs,
+                      references, repository, review_disputes, review_evidence, review_inputs,
                       reviews, skill_versions, text)
 from pipeline.files import evidence_dir, source_files as _project_files
 from pipeline.kb import Graph
@@ -629,8 +629,11 @@ Rules:
   CONTEXT: <why>
 - Otherwise implement fully"""
 
-def _approval_context(proj: Path, kb: Graph) -> str:
+def _approval_context(proj: Path, kb: Graph, *, include_completion: bool = True) -> str:
     records = [node for node in kb.query() if node['type'] in {'intent', 'decision'}]
+    if not include_completion:
+        records = [node for node in records if not re.fullmatch(
+            r'Issue #\d+ completed|Project complete:.*', node['summary'])]
     spec = proj / 'spec.md'
     return ("Original intent and recorded decisions (full records):\n"
             + json.dumps(records, ensure_ascii=False)
@@ -1116,6 +1119,14 @@ Use insufficient_evidence with an empty findings array when the supplied
 context cannot support a reliable decision."""
 
 REVIEW_CHECK = "final review regression suite"
+REVIEW_REPAIR_PROMPT = """Review findings:
+{findings}
+
+Source files:
+{source}
+
+Apply only fixes supported by the approved contracts. Do not change spec.md or
+issues.md. Run the project tests and report the changes."""
 
 
 class ReviewContextError(RuntimeError):
@@ -1125,10 +1136,14 @@ class ReviewContextError(RuntimeError):
 def _review_configuration(proj: Path) -> str:
     proxy_path = skill_versions.resolve_paths(proj, (FACTORY_SKILLS / 'human-proxy',))[0]
     value = {
-        **review_inputs.configuration(proj, 'review', (*REVIEWERS, 'consultant', 'worker')),
+        **review_inputs.configuration(proj, 'review',
+            (*REVIEWERS, 'consultant', 'worker', review_disputes.AGENT)),
         "proxy_skill": (proxy_path / 'SKILL.md').read_text(),
         "review_prompt": REVIEW_PROMPT,
+        "repair_prompt": REVIEW_REPAIR_PROMPT,
         "proxy_prompt": PROXY_REVIEW_PROMPT,
+        "counterevidence_prompt": review_disputes.COUNTEREVIDENCE_INSTRUCTION,
+        "adjudication_prompt": review_disputes.ADJUDICATION_INSTRUCTION,
         "approval_context": (_approval_context(proj, Graph(proj / 'kb/graph.json'))
                              if (proj / 'kb/graph.json').is_file() else None),
     }
@@ -1273,6 +1288,13 @@ def _review_context(proj: Path, agent_id: str, *, expanded: bool = False) -> tup
         if path.suffix.lstrip(".") in SOURCE_EXTS)
     included.extend(source_paths)
     omitted.extend(path for path in all_source_paths if path not in source_paths)
+    if agent_id == review_disputes.AGENT:
+        if (proj / 'kb/graph.json').is_file():
+            contracts.append(_approval_context(proj, Graph(proj / 'kb/graph.json'),
+                                               include_completion=False))
+            included.append('kb/graph.json (intent and decisions)')
+        else:
+            omitted.append('kb/graph.json (intent and decisions)')
     reviewer = agents.get_agent(agent_id, model_role="consultant", context_kind="review")
     included.append(f"factory/agents/{reviewer.definition_path.name}")
     manifest = {"included": sorted(set(included)), "omitted": sorted(set(omitted))}
@@ -1280,7 +1302,9 @@ def _review_context(proj: Path, agent_id: str, *, expanded: bool = False) -> tup
               if expanded else source_context)
     prompt = REVIEW_PROMPT.format(
         reviewer=("integration and requirements reviewer"
-                  if agent_id == "integration-reviewer" else "code quality reviewer"),
+                  if agent_id == "integration-reviewer" else
+                  "independent adjudicator" if agent_id == review_disputes.AGENT
+                  else "code quality reviewer"),
         contracts="\n\n".join(contracts) or "No contract documents were available.",
         evidence="\n\n".join(evidence_parts) or "No test evidence was available.",
         source=source or "No source files were available.",
@@ -1312,6 +1336,8 @@ def review(proj: Path, kb: Graph) -> None:
         raise RuntimeError("review evidence directory cannot be a symlink")
     evidence_dir(proj)
     configuration = _review_configuration(proj)
+    def current_version():
+        return _review_version(proj, _review_configuration(proj))
     pre_test_version = _review_version(proj, configuration)
     test_status = run_regression(proj, 0)
     tested_version = _review_version(proj, configuration)
@@ -1430,25 +1456,36 @@ def review(proj: Path, kb: Graph) -> None:
             current = session.state["rounds"][-1]
 
         if current["status"] == "findings":
-            if session.state["repair_count"] >= session.state["policy"]["max_repairs"]:
-                session.block("maximum review repairs exhausted")
-                _block_final_review(kb, session, "Final review exhausted its repair budget")
+            review_disputes.resolve_pending(session, run_pi=run_pi,
+                context_fn=lambda expanded: _review_context(
+                    proj, review_disputes.AGENT, expanded=expanded),
+                current_version=current_version, phase='review')
+            if current['status'] == 'disputed_resolved':
+                continue
+            try:
+                review_disputes.require_clean_round_capacity(session)
+            except reviews.ReviewError as exc:
+                _block_final_review(kb, session, str(exc))
             if test_status == "failed":
                 raise RuntimeError("Final review cannot repair a product with a failing regression suite")
-            feedback = json.dumps(current["report"], indent=2, sort_keys=True)
+            feedback = review_disputes.repair_feedback(current)
             source = gather(proj)
-            warn("Specialist or proxy review found issues — applying a tested repair")
+            warn("Review found issues — requesting corrections or counterevidence")
             try:
                 session.begin_repair_call()
             except reviews.ReviewError as exc:
                 _block_final_review(kb, session, str(exc))
-            fix = run_pi(
-                "worker", f"Review findings:\n{feedback}\n\nSource files:\n{source}\n\n"
-                "Apply only fixes supported by the approved contracts. Do not change spec.md or "
-                "issues.md. Run the project tests and report the changes.",
-                "Fix review issues", skills=REVIEW_SKILLS + RETRY_SKILLS,
-                artifact=proj / "review_fixes_output.txt", cwd=proj,
-                phase_name="review")
+            try:
+                fix = run_pi(
+                    "worker", REVIEW_REPAIR_PROMPT.format(findings=feedback, source=source) + '\n\n'
+                    + review_disputes.COUNTEREVIDENCE_INSTRUCTION
+                    + f'\nRemaining repairs: {session.state["policy"]["max_repairs"] - session.state["repair_count"]}.',
+                    "Fix review issues", skills=REVIEW_SKILLS + RETRY_SKILLS,
+                    tools='no' if session.state['repair_count'] >= session.state['policy']['max_repairs'] else None,
+                    artifact=proj / "review_fixes_output.txt", cwd=proj,
+                    phase_name="review")
+            finally:
+                session.finish_repair_call()
             spoken = text.without_fences(fix)
             if text.CONSULT.search(spoken) or text.PROXY.search(spoken):
                 _discard_residue(proj, 0, "review fix needs advice or approval")
@@ -1459,6 +1496,11 @@ def review(proj: Path, kb: Graph) -> None:
             if _review_configuration(proj) != configuration:
                 session.block('Review configuration changed during repair')
                 raise RuntimeError('Review configuration changed during repair')
+            if review_disputes.record_response(session, fix, current_version):
+                continue
+            if session.state["repair_count"] >= session.state["policy"]["max_repairs"]:
+                session.block("maximum review repairs exhausted")
+                _block_final_review(kb, session, "Final review exhausted its repair budget")
             repaired_version = _review_version(proj, configuration)
             if repaired_version == version:
                 raise RuntimeError("Review feedback did not produce a product change")

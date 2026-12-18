@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from pipeline import agents, repository, review_inputs, reviews, text
+from pipeline import agents, repository, review_disputes, review_inputs, reviews, text
 from pipeline.files import evidence_dir, source_files
 from pipeline.source_context import GATHER_BUDGET, SOURCE_EXTS, gather
 
@@ -29,7 +29,7 @@ Specification:
 Active issue #{number} (the only issue in scope):
 {issue}
 
-Previously completed issue records (committed ledger only):
+Previously completed issue requirements (selected by the committed ledger):
 {prior_issues}
 
 Diff from the committed base {base_head}:
@@ -55,12 +55,14 @@ no findings when the included evidence cannot support a reliable decision."""
 def _issue_review_configuration(proj: Path, number: int, issue: str,
                                 reviewers: tuple[str, ...]) -> str:
     value = {
-        **review_inputs.configuration(proj, 'issue_review', (*reviewers, 'worker')),
+        **review_inputs.configuration(proj, 'issue_review', (*reviewers, 'worker', review_disputes.AGENT)),
         "issue": repository.issue_digest(issue),
         "number": number,
         "reviewers": reviewers,
         "prompt": ISSUE_REVIEW_PROMPT,
         "repair_prompt": ISSUE_REPAIR_PROMPT,
+        "counterevidence_prompt": review_disputes.COUNTEREVIDENCE_INSTRUCTION,
+        "adjudication_prompt": review_disputes.ADJUDICATION_INSTRUCTION,
     }
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
@@ -99,11 +101,19 @@ def _issue_review_context(proj: Path, number: int, issue: str, base_head: str,
         omitted.append(".agents/references/definition-of-done.md")
 
     prior = []
+    plan = None
     for node in repository.committed_nodes(proj):
         match = re.fullmatch(r"Issue #(\d+) completed", node.get("summary", ""))
         if node.get("type") == "decision" and match and int(match[1]) < number:
+            if plan is None:
+                plan = repository.parse_plan(repository.checked_git(
+                    proj, 'show', 'HEAD:issues.md').decode())
+            prior_number = int(match[1])
+            if prior_number not in plan:
+                raise ReviewContextError(f'Completed issue #{prior_number} has no approved requirements')
             prior.append({"issue": int(match[1]), "summary": node["summary"],
-                          "record": node.get("detail", "")})
+                          "requirements": plan[prior_number]})
+            included.append(f'issues.md#Issue {prior_number} (committed)')
     if prior:
         included.append("committed issue completion ledger")
     else:
@@ -159,6 +169,7 @@ def _issue_review_context(proj: Path, number: int, issue: str, base_head: str,
     prompt = ISSUE_REVIEW_PROMPT.format(
         number=number,
         reviewer=("integration and requirements reviewer" if agent_id == "integration-reviewer"
+                  else "independent adjudicator" if agent_id == review_disputes.AGENT
                   else "code quality reviewer"),
         specification="\n\n".join(contract_parts) or "No specification was available.",
         issue=issue,
@@ -185,6 +196,9 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
     evidence_dir(proj)
     contract = repository.requirements_digest(proj)
     configuration = _issue_review_configuration(proj, number, issue, reviewers)
+    def current_version():
+        return _issue_review_version(proj, number, issue, base_head,
+                                     _issue_review_configuration(proj, number, issue, reviewers))
     review_identity = hashlib.sha256(
         f"{number}:{repository.issue_digest(issue)}:{base_head}:{configuration}".encode()
     ).hexdigest()[:60]
@@ -278,14 +292,19 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
 
         current = session.state["rounds"][-1]
         if current["status"] == "findings":
-            if session.state["repair_count"] >= session.state["policy"]["max_repairs"]:
-                session.block("maximum issue-review repairs exhausted")
-                return False
-            feedback = json.dumps(current["report"], indent=2, sort_keys=True)
+            review_disputes.resolve_pending(session, run_pi=run_pi,
+                context_fn=lambda expanded: _issue_review_context(proj, number, issue, base_head,
+                    review_disputes.AGENT, expanded=expanded, gather_fn=gather_fn),
+                current_version=current_version, phase='issue_review')
+            if current['status'] == 'disputed_resolved':
+                continue
+            review_disputes.require_clean_round_capacity(session)
+            feedback = review_disputes.repair_feedback(current)
             try:
                 session.begin_repair_call()
             except reviews.ReviewError:
                 return False
+            failure = None
             try:
                 fix = run_pi(
                     "worker", ISSUE_REPAIR_PROMPT.format(
@@ -293,14 +312,21 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
                         specification=(proj / "spec.md").read_text(errors="replace")
                         if (proj / "spec.md").is_file() else "No specification available.",
                         findings=feedback,
-                        source=gather_fn(proj, exclude={"issues.md"})),
+                        source=gather_fn(proj, exclude={"issues.md"}))
+                    + '\n\n' + review_disputes.COUNTEREVIDENCE_INSTRUCTION
+                    + f'\nRemaining repairs: {session.state["policy"]["max_repairs"] - session.state["repair_count"]}.',
                     "Fix issue review findings", skills=repair_skills,
+                    tools='no' if session.state['repair_count'] >= session.state['policy']['max_repairs'] else None,
                     thinking=worker_thinking,
                     artifact=evidence_dir(proj) /
                     f"issue-{number}-repair-{session.state['repair_count'] + 1}.txt",
                     cwd=proj, phase_name="issue_review")
             except Exception as exc:
-                session.block(f"issue-review repair call failed: {exc}")
+                failure = exc
+            finally:
+                session.finish_repair_call()
+            if failure is not None:
+                session.block(f"issue-review repair call failed: {failure}")
                 return False
             spoken = text.without_fences(fix)
             if text.CONSULT.search(spoken) or text.PROXY.search(spoken):
@@ -311,6 +337,11 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
                 return False
             if _issue_review_configuration(proj, number, issue, reviewers) != configuration:
                 session.block('issue-review configuration changed during repair')
+                return False
+            if review_disputes.record_response(session, fix, current_version):
+                continue
+            if session.state["repair_count"] >= session.state["policy"]["max_repairs"]:
+                session.block("maximum issue-review repairs exhausted")
                 return False
             repaired_version = _issue_review_version(
                 proj, number, issue, base_head, configuration)
