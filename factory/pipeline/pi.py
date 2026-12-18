@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from pipeline import agents, events, model_selection, skill_versions
+from pipeline import agents, events, model_selection, pi_events, skill_versions
 from pipeline.files import evidence_dir
 
 PI_BIN = "pi"
@@ -201,7 +201,8 @@ def run_pi(role: str, body: str, user: str, *, skills=(), thinking: str = "off",
            cwd: Path | None = None, tools: str | None = None,
            isolated: bool = False, agent: str | None = None,
            context_kind: str = "pipeline",
-           phase_name: str = "implementation") -> str:
+           phase_name: str = "implementation",
+           execution_log: list[dict] | None = None) -> str:
     """Run one bounded Pi turn and accept stdout only after a successful exit."""
     selection = model_selection.load_project(cwd) if cwd is not None else None
     if selection is None:
@@ -216,6 +217,16 @@ def run_pi(role: str, body: str, user: str, *, skills=(), thinking: str = "off",
                       tools=tools, isolated=isolated, agent=agent,
                       context_kind=context_kind, phase_name=phase_name,
                       selection=selection)
+    event_path = None
+    if execution_log is not None:
+        execution_log.clear()
+        permitted = agents.permitted_tools(agents.get_agent(
+            agent_id, model_role=role, context_kind=context_kind), tools)
+        args[1:1] = ['--mode', 'json']
+        if cwd is not None:
+            with tempfile.NamedTemporaryFile(dir=evidence_dir(cwd), prefix='pi-events-',
+                                             suffix='.jsonl', delete=False) as stream:
+                event_path = Path(stream.name)
     # Inline skills plus source can exceed the OS's per-argument byte limit.
     # Pi accepts the same complete prompt on stdin; do not truncate instructions.
     piped_prompt = args.pop() if len(args[-1].encode('utf-8')) > 64_000 else None
@@ -246,9 +257,19 @@ def run_pi(role: str, body: str, user: str, *, skills=(), thinking: str = "off",
                     stream.write(json.dumps(metric) + '\n')
         diagnostics.seek(0)
         stderr = diagnostics.read().decode(errors="replace")
+        if event_path is not None:
+            event_path.write_text(stdout, encoding='utf-8')
         if timed_out:
             err(f"pi call timed out after {PI_TIMEOUT}s — treating as no answer")
             return _rejected(artifact, stdout, stderr, "TIMEOUT")
+        if execution_log is not None and proc.returncode == 0:
+            try:
+                answer, records = pi_events.parse(stdout, permitted)
+            except (ValueError, TypeError, KeyError) as exc:
+                warn(f'Pi execution evidence rejected: {exc}')
+                return _rejected(artifact, stdout, stderr, 'INVALID_EXECUTION_EVIDENCE')
+            execution_log.extend(records)
+            stdout = answer
         return _finish_turn(proc.returncode, stdout, stderr, artifact)
 
 
