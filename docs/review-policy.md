@@ -63,16 +63,33 @@ resume. Reviewer attempts, retries, worker repair calls, proxy calls and
 adjudications all spend calls. Active time is measured around those calls;
 waiting for user input or between runs does not spend active minutes. When a
 limit is exhausted, the review blocks. Token and cost data remain unknown when
-Pi does not supply trustworthy totals. Interrupted issue/final-review calls
+Pi does not supply trustworthy totals. Interrupted issue/final specialist and proxy calls
 still need the same active-time recovery used by intent, design and skill
 reviews; their current accounting may omit time spent before interruption.
 
-The common ledger can attach author counterevidence to a finding. It cannot
-dismiss the finding: an independent adjudicator must record an evidence-based upheld or
-dismissed decision. An adjudicator also gets at most one retry. Dismissing all
-findings requires a fresh clean review round before approval. Automatic issue
-and final-review repair prompts do not yet invoke this adjudication path;
-connecting it to those consumers remains open in I03–I05.
+Issue and final-review workers may dispute one finding instead of editing code
+by returning only a line-start `REVIEW_COUNTEREVIDENCE:` marker followed by a
+JSON object with `finding_id` and concrete `evidence`. Fenced examples do not
+count; malformed, repeated, unknown or mixed edit-and-dispute responses block.
+
+The tool-free, isolated `review-adjudicator` receives contracts, current source,
+test evidence, the finding and explicit counterevidence. Final adjudication also
+receives intent and decisions, excluding completion bookkeeping that contains
+worker narratives. Its strict review report uses `pass` to dismiss the finding,
+`findings` to uphold it, or `insufficient_evidence`. It gets one retry, shared
+with context expansion; unavailable additional evidence blocks adjudication.
+
+An upheld finding needs a tested repair. Dismissed findings are omitted from
+repair feedback; other findings remain blocking. Dismissing every finding
+requires a fresh normal review round, or two clean rounds for deep policy,
+on the unchanged version. Final approval still requires the proxy. Disputes
+consume calls and active time, but do not invent a repair when no code changed.
+Author responses, independent decisions and attempt history persist on resume;
+missing evidence cannot supply cached approval. Completed adjudications are
+not repeated after interruption, and unfinished attempts retain their limits.
+Once both repairs are spent, Python disables worker tools for any remaining
+counterevidence response. If the required clean rounds no longer fit within the
+policy, Python blocks before requesting another author response.
 
 ## Final product review
 
@@ -105,8 +122,8 @@ verification still determines whether delivery is verified or `UNVERIFIED`.
 After an issue's product tests pass, Siesta opens an independent review before
 writing the completion record. The integration reviewer receives the
 specification, only the active issue text, the diff from its committed base,
-source and test evidence, a context manifest, and committed records for earlier
-completed issues. Later issue descriptions, worker output and informal author
+source and test evidence, a context manifest, and approved requirements for earlier
+issues identified in the committed ledger. Later issue descriptions, worker output and informal author
 history are excluded. A finding repair stays uncommitted until the issue is
 approved; a rejected issue is archived and restored to its committed base.
 

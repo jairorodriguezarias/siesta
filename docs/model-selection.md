@@ -29,6 +29,8 @@ The available phase keys are interview, intent_review, specification, planning,
 design_review, design_repair, implementation, issue_review, review, verification,
 completion, learning, iteration_specification and iteration_planning. Agent keys
 are the registered agent IDs.
+`review-adjudicator` uses the consultant role and can be overridden separately
+for `issue_review` and `review`, just like the other independent reviewers.
 
 Start with a selection file:
 

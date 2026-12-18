@@ -10,9 +10,9 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `review_evidence.py`, pruebas de política/evidencia | Reabierta: validación de evidencia reforzada; contraevidencia independiente disponible en el motor pero sin invocación desde reparaciones reales. |
+| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Contraevidencia conectada a revisiones de código; pendiente cotejo final de consumidores y recuperación temporal. |
 | I04 | Revisión final en `phases.py`, pruebas de recuperación/binding | Reabierta: el gate comprueba contenido y configuración; falta invalidar el checkpoint CLI al cambiar definiciones y completar el cotejo. |
-| I05 | `issue_reviews.py`, pruebas de recuperación/binding | Reabierta: evidencia y cambios durante revisión cubiertos; integración de disputas y recuperación/tiempo activo siguen pendientes. |
+| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas | Evidencia, cambios durante revisión y disputas cubiertos; pendiente cotejo final de recuperación y tiempo activo. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
@@ -496,6 +496,68 @@ CLI por cambios en definiciones e igualar la recuperación del tiempo activo de
 llamadas interrumpidas. Estas limitaciones también constan en la política de
 revisión. Este incremento no cierra el objetivo completo ni sustituye las
 evaluaciones reales de I17.
+
+## Incremento: contraevidencia y adjudicación en las revisiones de código
+
+`review_disputes.py` conecta el protocolo del autor con un `review-adjudicator`
+registrado, con definición propia, sin herramientas y con contexto aislado.
+El trabajador puede responder con `REVIEW_COUNTEREVIDENCE:` y un objeto estricto
+que identifica el hallazgo y su evidencia. No puede mezclarlo con ediciones ni
+disputar de nuevo un hallazgo confirmado. Los ejemplos en bloques de código no
+activan el protocolo.
+
+La adjudicación usa el informe estructurado común. Una desestimación no aprueba
+el producto: exige una ronda limpia nueva, o dos consecutivas en modo profundo,
+y conserva el proxy final. Los hallazgos confirmados o no disputados siguen
+requiriendo reparación y tests. Las reparaciones reciben solo los hallazgos
+pendientes y la evidencia independiente pertinente.
+
+Los intentos del autor y del adjudicador consumen el presupuesto existente.
+Las disputas sin cambios no incrementan el número de reparaciones. La ausencia
+de contexto permite una sola ampliación, compartida con el reintento por fallo.
+Una interrupción conserva consumo y respuestas; se excluye la espera hasta
+reanudar. Las pruebas con reloj controlado verifican 17 + 11 segundos de
+adjudicación, sin contar dos horas de espera, y nueve segundos de una respuesta
+del trabajador interrumpida. Una adjudicación ya terminada no se repite.
+
+Al agotar las dos reparaciones, Python desactiva las herramientas del trabajador
+para que solo pueda aportar contraevidencia. Cuando no caben las rondas limpias
+restantes, detiene el flujo antes de otra solicitud. La suite integral inicial
+de 717 tests detectó esa llamada extra en modo normal; el guard se corrigió y
+la prueba existente pasó sin relajar su expectativa de dos reparaciones.
+
+La revisión independiente escribió 36 casos de entrada pública. Su primera
+versión de 22 casos reprodujo 17 fallos y tres errores, con dos protecciones
+previas correctas. Después encontró pérdida de respuestas/historial que
+permitía reutilizar una aprobación y narraciones del trabajador en el contexto.
+Se corrigieron los casos: la adjudicación final recibe intención y decisiones
+sin el texto de completados, y las revisiones de issues reciben requisitos
+anteriores desde `HEAD:issues.md`, seleccionados por el registro de completados.
+Conservan las decisiones pertinentes y excluyen issues futuras y narraciones.
+Los 36 casos pasan; la última revisión independiente no encontró otro bloqueo
+concreto en este incremento.
+
+Seis tests comprueban el protocolo y los argumentos aislados del agente. Una
+integración por CLI utiliza Pi controlado, Git y pytest reales: comprueba el
+argumento `--model adjudicator-model`, que la adjudicación precede al registro
+de finalización, la nueva ronda limpia y una reanudación sin llamadas ni commits
+duplicados. En conjunto, los 43 tests específicos pasan.
+
+Validación final del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 719 tests,
+  176.457 segundos, exit 0. La primera pasada de 717 tests tuvo un fallo en
+  177.222 segundos; se corrigió el guard de rondas y se añadieron los dos casos
+  independientes de permisos tras agotar reparaciones antes de repetir la suite.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador.
+- Revisión independiente, `bash -n factory/bin/siesta.sh` y `git diff --check`:
+  aprobados. Las llamadas de modelo fueron controladas; no hubo inferencia real.
+
+El cotejo final de I03–I05 continúa abierto: faltan el checkpoint de configuración
+y la recuperación temporal de especialistas/proxy, además del cotejo restante
+de consumidores. Esta validación no sustituye la evaluación con modelos reales
+de I17.
 
 ## Siguientes pasos de cierre
 

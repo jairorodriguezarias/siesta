@@ -19,6 +19,7 @@ for inference on your own machine.
 | 3: Execute | Worker | Implement and test each issue |
 | 3: Consult / proxy | Consultant | Resolve doubts or evaluate approval requests |
 | 4: Review | Integration + quality reviewers, worker, proxy | Independently review code, fix findings, obtain proxy approval |
+| 3/4: Adjudication | Independent adjudicator | Evaluate explicit author counterevidence; require fresh review after dismissal |
 | 5: Verify | Worker + Python checks | Run tests and applicable runtime checks |
 | 5: Requirement evidence | Consultant + Python | Map acceptance criteria to passing test IDs and source; flag drift |
 | 6: Completion | Python | Record the real verdict and commit |
@@ -82,6 +83,12 @@ Workers and review fixes cannot rewrite either `spec.md` or `issues.md`.
   prompts also suppress implicit `SYSTEM.md` and `APPEND_SYSTEM.md` loading.
 - Final review needs passing integration and quality reports plus explicit proxy
   approval. Fixes run with write tools, are committed, and receive a fresh review.
+- Review repairs may return one `REVIEW_COUNTEREVIDENCE:` JSON object with
+  `finding_id` and `evidence`, without product edits. The isolated, tool-free
+  `review-adjudicator` evaluates it against contracts, code and tests. Claims
+  cannot approve work: dismissal requires fresh clean review rounds; upheld
+  findings still need tested repairs. Both calls spend the persisted budget,
+  and saved original responses are required on resume.
 - Review policy is pinned per project: normal allows three rounds, two repairs,
   20 calls and 60 active minutes; deep allows five rounds, two repairs, two
   consecutive clean rounds, 40 calls and 120 active minutes. Retries, repairs,

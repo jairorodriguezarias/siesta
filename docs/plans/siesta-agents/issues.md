@@ -79,8 +79,9 @@ reanudación y aislamiento entre proyectos.
 **Estado:** In progress
 **Dependencias:** #1–#2.
 
-Auditoría actual: el motor conserva y valida evidencia, pero la contraevidencia
-del autor aún no tiene un camino de invocación desde las reparaciones reales.
+Auditoría actual: la contraevidencia ya se invoca desde las revisiones de código,
+con adjudicación independiente y nueva revisión. Sigue pendiente el cotejo
+completo de consumidores y de recuperación del presupuesto temporal.
 Ver [auditoría de cierre](completion-audit.md).
 
 Implementar informes estructurados, validación de resultados, seguimiento de
@@ -175,8 +176,8 @@ cambios posteriores a una aprobación.
 **Estado:** In progress
 **Dependencias:** #3–#4.
 
-Auditoría actual: evidencia y mutaciones durante revisión cubiertas; siguen
-abiertos la integración de disputas y el cotejo de recuperación y tiempo activo.
+Auditoría actual: evidencia, mutaciones y disputas de código cubiertas; sigue
+abierto el cotejo completo de recuperación y tiempo activo.
 Ver [auditoría de cierre](completion-audit.md).
 
 Introducir revisión independiente después de los tests y antes del registro de

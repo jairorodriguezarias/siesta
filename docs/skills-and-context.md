@@ -41,12 +41,15 @@ transport threshold, not a model context budget or permission to truncate data.
 | Consultant | Question, attempts, relevant supplied code and KB summaries | No tools; recommends checks when evidence is insufficient. |
 | Approval proxy | Full intent and decision records, current specification, request or review | Consultant identity with no tools; missing evidence requires revision. |
 | Review and verification | Selected source and phase evidence | No tools; review fixes get a separate tool-enabled worker call. Python runs actual checks. |
+| Review adjudicator | Disputed finding, explicit counterevidence, contracts, source and tests | Isolated `review-adjudicator` identity, no tools or author conversation; a decision requires fresh review afterwards. |
 | Learner | Outcomes, consultation/retry evidence and KB summaries | Consultant identity with no tools; returns actions/proposals for Python to persist. |
 
 Normal issue execution routes `CONSULT:` and `PROXY_REQUEST:` through bounded
-retries. Regression repairs and review fixes have a single attempt without an
-advisory loop. Those markers block such an attempt rather than implying an
-approval or a successful repair.
+retries. Regression repairs have one attempt; review fixes follow the project's
+bounded review policy. Those markers block a repair attempt rather than implying
+an approval or a successful repair. Review fixes have a separate explicit
+`REVIEW_COUNTEREVIDENCE:` contract for independent adjudication, described in
+the [review policy](review-policy.md).
 
 ## Persistent memory and limits
 

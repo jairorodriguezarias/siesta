@@ -61,6 +61,10 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   sessions and pointers, pinned instructions, executable modes, symlink targets,
   changed intent/decisions and migration of historical issue approvals.
   Corrupted reports, checks, budgets and deep-policy versions cannot approve.
+- Author counterevidence through issue/final review, independent adjudication,
+  partial dismissals, upheld findings, fresh normal/deep rounds and preserved
+  budgets across interruptions. A CLI integration uses real Git/pytest and a
+  controlled Pi executable to verify routing, completion order and resume.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It
