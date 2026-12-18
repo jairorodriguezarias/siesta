@@ -147,6 +147,16 @@ all fields must match one successful event. Failed events remain recorded with
 recorded execution; textual command/result matches do not prove product
 correctness. Keep independent filesystem, CLI and pytest checks for that.
 
+Learner suites support `learning_proposal` with `skill`, `content` and a
+non-empty `evidence` reference list. A controlled-edit prompt supplies the prior
+document and the exact authorized change. The assertion checks the parsed full
+candidate and a matching improvement reason citing those references; it rejects
+missing, truncated or duplicate blocks. `learning_abstention` requires a plain
+`NO_ACTION` reason without real actions or replacement markers. Both ignore
+quoted examples; candidate instructions are not treated as performed tool
+actions. These assertions test an explicit fixture contract, not semantic
+quality of arbitrary learning. Independent review remains the activation gate.
+
 Token counts and monetary cost are **unknown**, not zero: Siesta does not
 aggregate reliable provider billing totals from these interfaces. Model-call
 duration is not provider billing latency.

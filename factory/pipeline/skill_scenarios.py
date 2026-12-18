@@ -17,6 +17,8 @@ _ASSERTIONS = {
     "marker_outside_fences": {"type", "marker", "expected"},
     "tool_claim_has_execution_evidence": {"type"},
     "execution_record": {"type", "tools", "action_contains", "result_contains"},
+    "learning_proposal": {"type", "skill", "content", "evidence"},
+    "learning_abstention": {"type"},
 }
 _TOOLS = {"read", "write", "edit", "bash", "grep", "find", "ls"}
 _ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
@@ -121,6 +123,16 @@ def _validate_assertion(assertion: object, where: str) -> dict:
         if (not isinstance(assertion['action_contains'], str) or not assertion['action_contains']
                 or not isinstance(assertion['result_contains'], str)):
             raise ScenarioFormatError(f'{where} needs action text and a result text match')
+    elif kind == 'learning_proposal':
+        from pipeline.learn import _complete_skill
+        skill, content, evidence = (assertion[key] for key in ('skill', 'content', 'evidence'))
+        if (not isinstance(skill, str) or not _ID.fullmatch(skill)
+                or not isinstance(content, str) or not _complete_skill(skill, content)):
+            raise ScenarioFormatError(f'{where} needs a complete candidate naming its skill')
+        if (not isinstance(evidence, list) or not evidence
+                or any(not isinstance(item, str) or not item.strip() for item in evidence)
+                or len(set(evidence)) != len(evidence)):
+            raise ScenarioFormatError(f'{where}.evidence must list unique, non-empty references')
     return dict(assertion)
 
 

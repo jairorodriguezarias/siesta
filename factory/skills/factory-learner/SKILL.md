@@ -44,6 +44,10 @@ Include factual analysis and applicable actions using these supported lines:
     NEW_SKILL: <name> — <repeatable need not covered by existing skills>
     NO_ACTION: <why no new action is supported>
 
+Emit actual action and `NO_ACTION` lines as plain text, outside inline code and
+code fences. Indentation inside the report is allowed. Quoted examples are not
+decisions; an abstention must have a reason and cannot accompany actual actions.
+
 Only include actions that apply. `LEARNING` creates a learning node;
 `SKILL_IMPROVEMENT` and `NEW_SKILL` record factory-skill observations. A
 matching complete replacement block is stored as a pending skill proposal with

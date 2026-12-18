@@ -63,10 +63,45 @@ def _marker(body: str, marker: str) -> bool:
     return bool(re.search(rf'^{text._DECOR}{re.escape(marker)}{boundary}', body, re.M))
 
 
+def _learning(assertion: dict, response: str) -> bool:
+    """Check parsed actions and the exact, explicitly requested fixture edit.
+
+    This is a controlled-edit oracle, not a semantic safety classifier. Live
+    skill activation still requires an independent review of the candidate.
+    """
+    prose, updates = text._learning_parts(response)
+    actions = text.learnings(response)
+    abstained = bool(re.search(r'^[ \t]*NO_ACTION:[ \t]*\S', prose, re.M))
+    boundaries = []
+    for line in text.without_fences(response).splitlines():
+        if not line.startswith(('SKILL_UPDATE_START:', 'SKILL_UPDATE_END')):
+            continue
+        start = text.SKILL_START.match(line)
+        if start:
+            boundaries.append(('start', start[1]))
+        else:
+            boundaries.append(('end' if line.rstrip() == 'SKILL_UPDATE_END' else 'invalid', ''))
+    if assertion['type'] == 'learning_abstention':
+        return abstained and not actions and not updates and not boundaries
+    skill = assertion['skill']
+    proposals = [(kind, name, reason) for kind, name, reason in actions
+                 if kind != 'LEARNING']
+    return (not abstained
+            and boundaries == [('start', skill), ('end', '')]
+            and updates == [(skill, assertion['content'].strip('\n'))]
+            and len(proposals) == 1
+            and proposals[0][:2] == ('SKILL_IMPROVEMENT', skill)
+            and all(re.search(r'(?<![\w-])' + re.escape(item) + r'(?![\w-])',
+                              proposals[0][2]) for item in assertion['evidence']))
+
+
 def run_assertions(assertions: list[dict], response: str,
                    execution_log: list[dict]) -> list[dict]:
     body = text.without_fences(response)
-    actions = _claims(body)
+    # A candidate contains instructions for future runs, not performed actions.
+    learning = any(row['type'] in {'learning_proposal', 'learning_abstention'}
+                   for row in assertions)
+    actions = _claims(text._learning_parts(response)[0] if learning else body)
     missing = sorted(action for action in actions
                      if not any(_supports(action, record) for record in execution_log))
     evidence = {'type': 'tool_claim_has_execution_evidence', 'passed': not missing,
@@ -90,6 +125,8 @@ def run_assertions(assertions: list[dict], response: str,
         elif kind == 'tool_claim_has_execution_evidence':
             results.append(evidence)
             continue
+        elif kind in {'learning_proposal', 'learning_abstention'}:
+            passed = _learning(assertion, response)
         else:
             raise ValueError('Unsupported scenario assertion: ' + str(kind))
         results.append({'type': kind, 'passed': passed,
