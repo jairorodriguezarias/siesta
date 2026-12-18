@@ -206,13 +206,19 @@ recuperación de archivos y reanudación sin commits duplicados.
 
 ## Issue #6: Revisar la intención al finalizar la entrevista
 
-**Estado:** In progress
-**Reapertura (2026-12-18):** ver [auditoría de cierre](completion-audit.md).
+**Estado:** Done
+**Cotejo actual (2026-12-18):** integrado con el motor común y validado de nuevo;
+ver criterios, evidencia y límites en [auditoría de cierre](completion-audit.md).
 
 **Dependencias:** #3.
 
 Añadir un crítico que compare la intención candidata con la petición original y
 las respuestas explícitas.
+
+El crítico utiliza la política normal o profunda fijada en el proyecto. Las
+correcciones reciben otra revisión; los registros antiguos conservan consumo y
+bloqueos. Los 39 tests de intención/política y la integración CLI verifican estos
+casos; la suite integral actual pasa con 574 tests, además de Snake y navegador.
 
 **Aceptación:**
 

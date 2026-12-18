@@ -13,7 +13,7 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | I03 | `reviews.py`, `test_reviews.py`, `test_review_budget.py` | Motor común existente; su integración no cubre todas las revisiones. |
 | I04 | Revisión final en `phases.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
 | I05 | `issue_reviews.py`, pruebas de recuperación | Usa el motor común; pendiente cotejo completo. |
-| I06 | `intent_review.py`, `test_intent_review.py` | Reabierta: los intentos no se persistían antes de llamar y se reiniciaban al reanudar. Corrección de persistencia en este incremento; queda integrar política y presupuesto común. |
+| I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
 | I09 | `skill_scenarios.py`, `evaluate.py`, sus tests | Implementación y pruebas existentes; pendiente cotejo completo. |
@@ -23,7 +23,7 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 | I13 | `skill_activation.py`, `test_skill_activation.py` | El revisor hace dos intentos locales, sin sesión común persistida. Verificar integración de límites y política antes de aceptar el cierre. |
 | I14 | `model_catalog.py`, `test_model_catalog.py` | Implementación y pruebas existentes; pendiente cotejo completo. |
 | I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Corregidas la transición recuperable y las etiquetas heredadas por rol de agente. Navegador comprueba actualización dinámica, errores y reanudación; queda el cotejo final junto a I14. |
-| I16 | `reviews.py`, `events.py`, frontal | El diseño ya consume el presupuesto común y honra la política profunda. Quedan intención y revisión de skills. |
+| I16 | `reviews.py`, `events.py`, frontal | Diseño e intención consumen el presupuesto común y honran la política profunda. Queda la revisión de skills. |
 | I17 | `migration.py`, evaluaciones de noviembre, documentación | Reabierta por las dependencias anteriores. Las evaluaciones existentes registran bloqueos y revisiones anteriores, no una ejecución satisfactoria de la revisión actual. |
 
 Los estados «pendiente cotejo completo» no son aprobaciones. El cierre requiere
@@ -230,11 +230,74 @@ Validación del incremento (2026-12-18):
 No se ejecutaron modelos reales en este incremento. Las comprobaciones de
 navegador capturan peticiones y respuestas controladas de la API.
 
+## Incremento: intención bajo la política común
+
+- La revisión de intención usa `ReviewSession`; conserva rondas, reintentos,
+  reparaciones, llamadas y tiempo activo al reanudar.
+- Una corrección respaldada por citas se aplica en Python, repite la validación
+  de la propuesta y recibe otra revisión aislada. La política profunda exige
+  dos rondas limpias consecutivas de la misma versión.
+- La propuesta y su aplicación usan la llamada del crítico ya contabilizada;
+  no se suma una llamada ficticia. La reparación sí consume uno de los dos
+  cambios permitidos por la política.
+- La sesión común conserva respuestas originales e informes estructurados con
+  gravedad, ubicación, evidencia y corrección. El resumen de entrevista apunta
+  a esa sesión; una sesión ausente o informes incompletos impiden aprobar.
+- Los registros antiguos se archivan y migran sin renovar intentos. Las
+  aprobaciones antiguas necesitan revisión actual; las correcciones y decisiones
+  pendientes se conservan. Una interrupción al publicar el resumen no duplica
+  el consumo importado.
+- La medición del tiempo cubre la llamada interrumpida, pero excluye la espera
+  hasta reanudar. Sin métricas antiguas, ese tiempo permanece desconocido.
+
+El agente independiente escribió 18 casos que fallaban antes de implementar.
+Su revisión posterior añadió tres regresiones: dos reprodujeron la pérdida
+de límites al borrar la sesión y la aceptación de un informe incompleto; la
+tercera verificó la recuperación de una migración interrumpida. Los dos defectos
+se corrigieron y la revisión posterior no encontró bloqueos concretos.
+
+Cotejo de I06:
+
+- `phase0()` invoca el crítico después de entrevista, modo automático o cierre
+  autónomo. `InterviewDialog` conserva la confirmación y comprueba la corrección
+  de una interfaz contradictoria con la respuesta humana.
+- El prompt compara requisitos omitidos, contradicciones y alcance sin respaldo
+  con la petición original y respuestas explícitas. Los tests de intención
+  cubren omisión de uso offline, retirada de sincronización no solicitada y
+  rechazo de citas extraídas de borradores rechazados o unidas entre respuestas.
+- Python valida las citas, aplica la propuesta y exige nueva revisión. Los tests
+  de política ejercitan dos reparaciones, reincidencia, límite agotado y dos
+  rondas limpias; los de recuperación interrumpen llamadas y revalidaciones.
+- Un nuevo dato que deba decidir el usuario queda como blocker, sin `spec.md`
+  ni nuevas llamadas al reanudar idénticas entradas. La integración CLI lo
+  comprueba con Pi simulado y Git real.
+- La integración de cierre autónomo corrige la intención, realiza dos rondas
+  limpias, comprueba el texto registrado en KB y enviado a especificación, y
+  reanuda un proyecto terminado sin otra revisión de intención.
+
+Validación integral del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 574 tests,
+  161.586 segundos, exit 0.
+- La primera ejecución integral detectó una prueba de entrevista cuyo Pi
+  simulado repetía la corrección sin aprobar la candidata revisada. Se actualizó
+  para verificar ambas llamadas y se repitió la suite completa.
+- Los 39 tests de intención y política, las 48 pruebas de fases y la integración
+  CLI específica también pasaron por separado.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador.
+- Revisión independiente, `bash -n factory/bin/siesta.sh` y `git diff --check`:
+  aprobados.
+
+No se han ejecutado modelos reales en este incremento: la detección semántica
+sigue siendo juicio del modelo; estas pruebas verifican los contratos y las
+decisiones de Python. I13, I16 e I17 y los cotejos restantes siguen pendientes.
+
 ## Siguientes pasos de cierre
 
 1. Completar el cotejo de I14 e I15 con los criterios y pruebas actuales.
-2. Conectar intención y revisión de skills al mecanismo común sin
-   perder límites ni evidencia al migrar sus registros anteriores.
+2. Conectar la revisión de skills al mecanismo común sin perder límites ni
+   evidencia al migrar sus registros anteriores.
 3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones
    en los consumidores reales, además de los tests del motor aislado.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;
