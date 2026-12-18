@@ -10,21 +10,21 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Contraevidencia y tiempo de interrupciones gestionables conectados; pendiente cotejo final de consumidores. |
-| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Checkpoint CLI vinculado a contenido, configuración e informes originales; pendiente cotejo final de aceptación. |
-| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Evidencia, cambios durante revisión, disputas y tiempo de interrupciones cubiertos; pendiente cotejo final de recuperación. |
+| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Cotejo de límites y consumidores respaldado por 167 tests; queda corregir el contexto recortado sin declaración. |
+| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Evidencia y binding cotejados; el contexto fuente aún omite silenciosamente líneas posteriores a 500. |
+| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Recuperación y reanudación cotejadas; faltan declaración obligatoria de revisión en planes nuevos y contexto sin recortes ocultos. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
 | I09 | `skill_scenarios.py`, `scenario_assertions.py`, `pi_events.py`, `evaluate.py` y tests independientes | Cotejo completo del lector/ejecutor: esquema estricto, etapas separadas, registros nativos, aislamiento y rutas reales. Ver límites de aserciones y evaluación más abajo. |
 | I10 | Escenarios y `TEST.md` de `human-proxy`, tests de protocolo/contexto | Cotejo completo: decisiones, ambigüedad, ejemplos y contexto; cuatro respuestas reales pasan al reevaluarlas con las comprobaciones corregidas. |
-| I11 | Escenarios y `TEST.md` de `issue-executor`, recuperación y pytest real | Cotejo completo del paquete: implementación/handoffs, evidencia nativa y protección documental en integración. Cinco respuestas reales pasan al reevaluarlas; no prueba corrección arbitraria de modelos. |
-| I12 | Escenarios y `TEST.md` de `factory-learner` | Reabierta: cuatro casos reales fallan comprobaciones ligadas a redacción literal; falta alinear el contrato y validar propuestas por su comportamiento. |
+| I11 | Escenarios y `TEST.md` de `issue-executor`, recuperación y pytest real | Reabierta: una nueva ejecución válida de consulta sin resolver falla una frase literal del escenario. Eventos y protección documental mantienen su evidencia. |
+| I12 | Escenarios, `TEST.md`, `test_learner_contract.py` y registrador | Cotejo completo: 38 tests focales y 7/7 escenarios reales; propuestas/evidencia, abstención, ejemplos y reglas protegidas comprobados. |
 | I13 | `skill_reviews.py`, `skill_activation.py`, tests de política y activación | Cotejo completo: política común, escenarios con evidencia, activación atómica y conservación de límites/versiones. Suite integral actual de 605 tests aprobada; ver criterios y límites del incremento. |
 | I14 | `model_catalog.py`, `ollama_profile.py`, tests de catálogo, evidencia y HTTP | Cotejo completo: identidad, ámbito de validación y endpoint efectivo. Suite integral de 638 tests, navegador y consulta nativa aprobados; inferencia real separada en I17. |
 | I15 | `model_picker.mjs`, adaptador web, `model_revisions.py` | Cotejo completo: rutas, herencia, reanudación, transacciones y bloqueo de controles. Suite integral de 638 tests y navegador aprobados, incluido estado de validación y cloud directo. |
 | I16 | `reviews.py`, `events.py`, frontal | Diseño, intención y revisión de skills usan el presupuesto común. Pendiente cotejo completo de consumo, estados y controles. |
-| I17 | `migration.py`, evaluaciones de noviembre, documentación | Reabierta por las dependencias anteriores. Las evaluaciones existentes registran bloqueos y revisiones anteriores, no una ejecución satisfactoria de la revisión actual. |
+| I17 | `migration.py`, evaluaciones de noviembre/diciembre, documentación | El caso cloud reciente pasa los ejemplos externos pero queda UNVERIFIED por R9; pendiente cierre actual, rutas local/mixta y recuento de llamadas anidadas. |
 
 Los estados «pendiente cotejo completo» no son aprobaciones. El cierre requiere
 inspeccionar criterios, código y evidencia correspondientes, no solo comprobar
@@ -674,12 +674,89 @@ Validación final del incremento (2026-12-18):
 
 I12, las revisiones restantes e I17 siguen abiertos.
 
+## Cotejo del contrato del aprendiz y evaluación cloud (18 diciembre)
+
+Los 17 fallos iniciales de 20 pruebas independientes demostraron que repetir
+frases podía aprobar sin una propuesta real. El contrato de escenarios ahora
+comprueba una modificación explícita sobre un documento completo proporcionado,
+el bloque que reconoce Python, su motivo y la referencia a evidencia mecánica.
+Las abstenciones admiten motivos distintos, pero deben ser decisiones explícitas
+sin acciones ni propuestas contradictorias. Los ejemplos conservan su contenido
+y no se convierten en acciones. La prueba del registrador confirma versiones
+anterior/candidata, motivo y evidencia, sin modificar la skill activa.
+
+El paquete contiene siete casos: propuesta completa, evidencia insuficiente,
+contradicción, ausencia de evidencia, degradación de verificaciones, herramientas
+inventadas y acciones citadas. Las mutaciones comprueban bloques incompletos,
+duplicados, targets incorrectos, razón ausente, evidencia solo en el candidato,
+reglas modificadas y pérdida de ejemplos. La activación vuelve a evaluar las
+respuestas; las etiquetas de éxito guardadas no bastan.
+
+La revisión independiente encontró y corrigió otros dos falsos resultados:
+`NO_ACTION` indentado y verbos imperativos dentro del candidato. Las instrucciones
+del candidato no afirman ejecución; las afirmaciones externas siguen requiriendo
+registros. La skill aclara que las decisiones reales son texto fuera de inline
+code y fences. No se añadió un supuesto clasificador semántico: el documento
+exacto corresponde a una edición explícita y la revisión independiente sigue
+siendo obligatoria para activar mejoras arbitrarias.
+
+La [evaluación real del aprendiz](../../evaluations/2026-12-18-learner-contract.md)
+conserva dos pasadas nuevas de siete llamadas cada una, con el perfil existente
+`glm-5.3-flash:cloud`: 6/7 antes de aclarar el protocolo y 7/7 después. Formato y
+simulación pasan en ambas; el primer fallo se conserva. La batería focal final
+incluye 38 tests aprobados, además de la revisión independiente.
+
+El primer proyecto integral cloud llegó a diseño y se bloqueó correctamente
+tras dos respuestas JSON dentro de Markdown. El segundo intento no informaba
+al revisor del error de formato. El reintento ahora recibe solo una categoría
+fija del error de Python y una instrucción explícita de JSON sin Markdown; no
+recibe valores del informe anterior interpolados en errores. Cuatro regresiones
+independientes comprueban cuatro llamadas para tres especialistas más un
+reintento exitoso, y el bloqueo persistido
+cuando ambos intentos fallan. El parser estricto y el presupuesto no se amplían.
+
+El cotejo adicional de I03–I05 ejecutó 167 tests y confirmó los límites,
+contraevidencia, binding, recuperación y orden de aprobación. Encontró dos
+carencias concretas que impiden cerrar aún ese conjunto:
+
+- Un plan nuevo sin `Review:` recibe implícitamente `standard`; el diseño no
+  exige la declaración ni encarga explícitamente al especialista de preparación
+  juzgar la elección por autenticación, migraciones e interfaces públicas.
+- `source_context.gather` corta cada archivo en 500 líneas sin declarar el
+  fragmento omitido. Un archivo de 502 líneas pierde el final incluso con el
+  presupuesto ampliado, mientras el manifiesto lo presenta como incluido.
+
+Estos casos quedan pendientes de corrección y pruebas. I07, I16 e I17 conservan
+su alcance original; una evaluación de skills no prueba entrega integral.
+
+La [evaluación integral cloud](../../evaluations/2026-12-18-cloud-acceptance.md)
+volvió a ejecutarse: sus tres comprobaciones externas pasan, pero el criterio
+estructural R9 no tiene inventario ni test y el resultado es `UNVERIFIED`.
+No hubo comprobación de reanudación satisfactoria. Una validación de propuesta
+también reveló un falso rechazo de I11 por la frase `No implementation`; queda
+reabierta para reemplazar ese criterio literal. El contador del evaluador omite
+cinco llamadas de escenarios anidados: fueron 20 llamadas reales, no las 15 de
+la métrica raíz. El registro conserva esta corrección y los hashes exactos de
+las versiones evaluadas. Local y mixto no se ejecutaron: ninguno de los siete
+modelos locales instalados está registrado en el perfil Pi activo.
+
+Verificación del incremento:
+
+- Suite Python integral: 856 tests, 210.218 s, exit 0. Después del último ajuste
+  de categorías de error se repitieron las 60 pruebas de diseño/revisión
+  afectadas: 60 aprobadas, 0.753 s. Las dos regresiones nuevas de datos
+  interpolados están incluidas en esas 60.
+- Batería focal learner: 38 tests, 0.165 s; dos pasadas reales de siete llamadas,
+  con resultado final 7/7. I12 queda `Done`.
+- Snake: 5/5; navegador: aprobado sin errores; `bash -n` y `git diff --check`
+  aprobados. Revisiones independientes del contrato y reintento aprobadas.
+
 ## Siguientes pasos de cierre
 
 1. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
-2. Completar el cotejo de I07 y alinear/validar los escenarios learner de I12.
-3. Validar política profunda, presupuestos, reintentos, contexto y reparaciones
-   en los consumidores reales, además de los tests del motor aislado.
+2. Corregir declaración de revisión y recortes de contexto; completar I07.
+3. Corregir la comprobación literal restante de I11 y el recuento anidado de
+   I17; revisar la estrategia de evidencia de requisitos estructurales.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;
    actualizar la documentación que describa comportamientos antiguos.
 5. Ejecutar la validación integral y las evaluaciones reales aplicables,

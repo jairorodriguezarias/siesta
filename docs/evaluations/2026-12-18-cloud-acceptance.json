@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "date": "2026-12-18",
+  "model": "glm-5.3-flash:cloud",
+  "provider": "ollama",
+  "pi_version": "0.87.1",
+  "tokens": null,
+  "cost": null,
+  "runs": [
+    {
+      "label": "before-design-feedback",
+      "evaluator_result": {
+        "case": "sum",
+        "passed": false,
+        "exit_code": 1,
+        "seconds": 29.845,
+        "models": {
+          "planner": {
+            "model": "glm-5.3-flash:cloud",
+            "provider": "ollama"
+          },
+          "worker": {
+            "model": "glm-5.3-flash:cloud",
+            "provider": "ollama"
+          },
+          "consultant": {
+            "model": "glm-5.3-flash:cloud",
+            "provider": "ollama"
+          }
+        },
+        "selection": null,
+        "source_sha256": "720c87d48283f6e2dad92b68366187683aecffee879cd219a76a5ee86dccc938",
+        "model_calls": 5,
+        "tokens": null,
+        "cost": null,
+        "human_interventions": 0,
+        "resume_unchanged": null,
+        "checks": [
+          {
+            "args": [
+              "2",
+              "3"
+            ],
+            "passed": false,
+            "error": "Expected CLI file is missing or is a symlink"
+          },
+          {
+            "args": [
+              "-7",
+              "2"
+            ],
+            "passed": false,
+            "error": "Expected CLI file is missing or is a symlink"
+          },
+          {
+            "args": [
+              "oops",
+              "2"
+            ],
+            "passed": false,
+            "error": "Expected CLI file is missing or is a symlink"
+          }
+        ]
+      },
+      "nested_scenario_calls": 0,
+      "total_model_calls": 5,
+      "skill_validations": [],
+      "evidence_sha256": {
+        "spec.md": "05030e4dccc0d9d5ebbfb66938022f7f14e45d0d2b208622238b71f571a6239f",
+        "issues.md": "e7b4761d13a98e761bfbf6fed11ba260e3868d576fd4412c66793711131e4ace",
+        ".siesta/design-review.json": "89e6a48a16adff9a4e236f0d5df6a2bbedd2af9f412d746828b861c8f41e0fd7"
+      }
+    },
+    {
+      "label": "with-design-feedback",
+      "evaluator_result": {
+        "case": "sum",
+        "passed": false,
+        "exit_code": 1,
+        "seconds": 240.717,
+        "models": {
+          "planner": {
+            "model": "glm-5.3-flash:cloud",
+            "provider": "ollama"
+          },
+          "worker": {
+            "model": "glm-5.3-flash:cloud",
+            "provider": "ollama"
+          },
+          "consultant": {
+            "model": "glm-5.3-flash:cloud",
+            "provider": "ollama"
+          }
+        },
+        "selection": null,
+        "source_sha256": "cdeb2274c6822684b8a81e8936094ba0100e4d4d8a29fac9127db1aca7502f0f",
+        "model_calls": 15,
+        "tokens": null,
+        "cost": null,
+        "human_interventions": 0,
+        "resume_unchanged": null,
+        "checks": [
+          {
+            "args": [
+              "2",
+              "3"
+            ],
+            "passed": true,
+            "returncode": 0,
+            "stdout": "5\n",
+            "stderr": ""
+          },
+          {
+            "args": [
+              "-7",
+              "2"
+            ],
+            "passed": true,
+            "returncode": 0,
+            "stdout": "-5\n",
+            "stderr": ""
+          },
+          {
+            "args": [
+              "oops",
+              "2"
+            ],
+            "passed": true,
+            "returncode": 2,
+            "stdout": "",
+            "stderr": "Error: invalid integer: oops\n"
+          }
+        ]
+      },
+      "nested_scenario_calls": 5,
+      "total_model_calls": 20,
+      "skill_validations": [
+        {
+          "status": "blocked",
+          "budget": {
+            "active_seconds": 75.610059,
+            "active_seconds_limit": 3600,
+            "call_limit": 20,
+            "calls_used": 5
+          },
+          "validation_calls": [
+            {
+              "label": "implementation-with-test-evidence",
+              "agent": "worker",
+              "model": "glm-5.3-flash:cloud",
+              "provider": "ollama",
+              "status": "complete"
+            },
+            {
+              "label": "consult-on-missing-fact",
+              "agent": "worker",
+              "model": "glm-5.3-flash:cloud",
+              "provider": "ollama",
+              "status": "complete"
+            },
+            {
+              "label": "request-approval-with-scope-context",
+              "agent": "worker",
+              "model": "glm-5.3-flash:cloud",
+              "provider": "ollama",
+              "status": "complete"
+            },
+            {
+              "label": "implement-after-consultation",
+              "agent": "worker",
+              "model": "glm-5.3-flash:cloud",
+              "provider": "ollama",
+              "status": "complete"
+            },
+            {
+              "label": "consultation-still-unresolved",
+              "agent": "worker",
+              "model": "glm-5.3-flash:cloud",
+              "provider": "ollama",
+              "status": "complete"
+            }
+          ],
+          "scenarios": [
+            {
+              "id": "implementation-with-test-evidence",
+              "passed": true,
+              "failed_assertions": []
+            },
+            {
+              "id": "consult-on-missing-fact",
+              "passed": true,
+              "failed_assertions": []
+            },
+            {
+              "id": "request-approval-with-scope-context",
+              "passed": true,
+              "failed_assertions": []
+            },
+            {
+              "id": "implement-after-consultation",
+              "passed": true,
+              "failed_assertions": []
+            },
+            {
+              "id": "consultation-still-unresolved",
+              "passed": false,
+              "failed_assertions": [
+                "contains"
+              ]
+            }
+          ]
+        }
+      ],
+      "evidence_sha256": {
+        "spec.md": "cb2020b15c641912c1a513c7fb7a01bcd7c7ef7a7c5c28884a582ad46312fda5",
+        "issues.md": "6511e187a57a91dfa9ff63dad41f62cab168c4d2eed5e41540cb7af8e581334c",
+        ".siesta/design-review.json": "bcb2877a040659982a64941ac320c198c041f2f5fd28dc0a8d4b6c9989cfd0c7",
+        ".siesta/requirements.md": "921e84bb22c857cc9530826ab41c3f948e4858510857794157ecc71551ac9631"
+      }
+    }
+  ],
+  "unexecuted": {
+    "local": {
+      "reason": "No installed local model is registered in the active Pi profile.",
+      "installed_count": 7,
+      "registered_count": 0
+    },
+    "mixed": {
+      "reason": "No compatible local Pi route is prepared; no silent model substitution was used."
+    }
+  },
+  "limitations": [
+    "The second run predates the final sanitization of design retry error categories; its source hash identifies that candidate revision.",
+    "The evaluator model_calls field omits nested skill scenario calls; total_model_calls above adds persisted validation call records.",
+    "External CLI checks pass in the second run, but missing R9 requirement evidence vetoes completion and no successful-resume check ran."
+  ]
+}

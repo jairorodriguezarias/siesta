@@ -425,9 +425,11 @@ Añadir `TEST.md` y escenarios ejecutables para `human-proxy`.
 
 ## Issue #11: Probar el ejecutor de issues
 
-**Estado:** Done
-**Cotejo actual (2026-12-18):** eventos reales, handoffs y comprobaciones
-externas; ver [auditoría de cierre](completion-audit.md) y sus límites.
+**Estado:** In progress
+**Cotejo actual (2026-12-18):** eventos, handoffs y protección documental
+verificados; una nueva evaluación real descubre un falso rechazo por la frase
+literal `No implementation` en el caso de consulta sin resolver. Corregir esa
+comprobación y volver a validar el paquete; ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #5, #9.
 
 Añadir el paquete de pruebas de `issue-executor`.
@@ -460,10 +462,10 @@ temporal.
 
 ## Issue #12: Probar el aprendizaje y sus propuestas
 
-**Estado:** In progress
-**Reapertura (2026-12-18):** la evaluación real muestra aserciones demasiado
-ligadas a redacción literal. Falta alinear el contrato de escenarios y validar
-propuestas por su comportamiento; ver [auditoría de cierre](completion-audit.md).
+**Estado:** Done
+**Cotejo actual (2026-12-18):** contrato de propuestas y abstenciones comprobado
+con regresiones independientes, registrador real y siete escenarios de modelo;
+ver [auditoría de cierre](completion-audit.md).
 **Dependencias:** #8–#9.
 
 Añadir el paquete de pruebas de `factory-learner`.
@@ -477,11 +479,15 @@ Añadir el paquete de pruebas de `factory-learner`.
 
 **Verificación:** escenarios del aprendiz y regresiones del parser.
 
-**Evidencia:** `factory-learner/TEST.md` y `test_scenarios.yaml` cubren cuatro
-resultados; `test_factory_learner_scenarios.py` comprueba el parser, ejemplos
-literales, propuesta pendiente sin activación y rechazo de instrucciones que
-debilitan verificaciones o inventan herramientas. Suite completa: 445 tests,
-`/tmp/siesta-test-venv/bin/python -B -m unittest discover -s tests -q`, exit 0.
+**Evidencia:** `factory-learner/TEST.md` y `test_scenarios.yaml` cubren siete
+casos. `test_learner_contract.py` y `test_factory_learner_scenarios.py` suman 38
+pruebas: parser, referencias de evidencia, bloques truncados/duplicados, ejemplos,
+reglas protegidas, herramientas inventadas, abstención y rechazo de informes de
+evaluación falsificados. El registrador conserva propuesta, contenido anterior,
+motivo y evidencia sin activar la candidata. La suite integral de 856 tests
+aprueba; la [evaluación real](../../evaluations/2026-12-18-learner-contract.md)
+registra 7/7 con `glm-5.3-flash:cloud`. La preservación documental se prueba sobre
+una edición explícita; la calidad semántica general requiere revisión independiente.
 
 ## Issue #13: Revisar y activar automáticamente mejoras de skills
 
