@@ -180,17 +180,21 @@ def _reviewer(session, proj, agent, instruction, intent, spec, plan, completed, 
         if attempts and attempts[-1].get('error'):
             # Validation errors may interpolate untrusted fields from the old
             # report. Only a fixed category belongs in the independent retry.
-            reason = ('review report is not valid JSON'
-                      if attempts[-1]['error'] == 'review report is not valid JSON'
-                      else 'review attempt failed validation or execution')
+            reason = {
+                'review report is not valid JSON': 'review report is not valid JSON',
+                'unknown review verdict': ('unknown review verdict; allowed verdicts are pass, '
+                    'findings or insufficient_evidence. Use findings for blocking defects.'),
+            }.get(attempts[-1]['error'], 'review attempt failed validation or execution')
             prompt += '\nPython rejected the previous response: ' + reason
         try:
             answer = run_pi('consultant', prompt, DIRECTIVE, tools='no', isolated=True,
                             agent=agent, context_kind='design', cwd=proj,
                             artifact=artifact,
                             phase_name='design_review')
-        except Exception as exc:
+        except BaseException as exc:
             session.finish_attempt(number, error=str(exc))
+            if not isinstance(exc, Exception):
+                raise
         else:
             report = session.finish_attempt(number, response=answer)
             if report and report['verdict'] != 'insufficient_evidence':

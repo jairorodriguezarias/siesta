@@ -287,7 +287,8 @@ class ReviewSession:
                 "status": self.state["status"], "round": latest.get("number", 0),
                 "findings": [{"id": item["id"], "target": item["target"]}
                              for item in findings.get("findings", [])
-                             if item.get("severity") in {"critical", "major"}],
+                             if latest.get('disputes', {}).get(item['id'], {}).get('status')
+                             != 'dismissed'],
                 "budget": self.state.get("budget"),
             })
         except OSError:
