@@ -87,7 +87,7 @@ if model == "consultant-model":
     if "Agent identity: quality-reviewer" in prompt:
         answer("review_quality", review_pass("No concrete code quality defects."))
     if "Independent design review by" in prompt:
-        answer("design_review", '{"verdict":"passed","findings":[]}')
+        answer("design_review", '{"version":1,"verdict":"pass","summary":"Supported","findings":[]}')
     if "Independent requirement evidence audit" in prompt:
         answer("requirements", json.dumps({"requirements": [{"id": "R1", "status": "supported",
             "tests": ["tests/test_answer.py::test_answer"], "sources": ["answer.py"],

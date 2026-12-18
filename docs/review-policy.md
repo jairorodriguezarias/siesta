@@ -139,8 +139,28 @@ Blocking findings may invoke the planner with only the approved intent, current
 documents and findings. It can return complete replacement documents, but
 Python rejects changed acceptance criteria, invalid coverage or dependencies,
 and edits to completed issue bodies. A valid revision is recorded, written and
-committed before the three reviewers run again. The design gate allows at most
-three review rounds and two repairs; each reviewer gets one retry for an
-invalid or failed response. Its local ledger preserves the attempts and repair
-commits across resumes. Approval is tied to document bytes, agent definitions
-and selected routes.
+committed before the three reviewers run again. Reports use the common strict
+schema: each finding identifies severity, target, evidence and a requested fix.
+Python coverage failures veto approval even when all three models report a pass.
+
+The design gate uses the project's shared review policy and budget. Normal
+permits three rounds, two repairs and one clean round; deep permits five rounds,
+two repairs and requires two consecutive clean rounds on identical documents
+and configuration. Each reviewer gets one retry for an invalid or failed
+response. An insufficient-evidence response blocks when the complete independent
+context is already supplied. Calls and active model time, including repairs,
+remain charged across resumes; waiting between invocations is excluded.
+
+The common session lives in `.siesta/reviews/design-*.json`. The design index
+and repair journal live in `.siesta/design-review.json`, with a readable report
+beside it. A validated proposal records complete before/after documents and its
+base commit before Python writes anything. Resume can finish checks after an
+interrupted commit without committing again. Unknown document changes are
+preserved and block recovery. Approval is tied to document bytes, agent
+definitions, instructions, policy and selected routes.
+
+Legacy design records are archived and revalidated with structured reports.
+Previously spent rounds, repairs and reviewer attempts remain consumed; an
+exhausted or blocked legacy review does not gain another retry. Recorded design
+call durations count toward the budget. Historical active time is explicitly
+unknown when no call metrics exist; migration cannot reconstruct missing data.

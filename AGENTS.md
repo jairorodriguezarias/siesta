@@ -209,6 +209,7 @@ model routing and actual skill attachments aligned. Preserve license notices.
 | [`pipeline/events.py`](factory/pipeline/events.py) | Optional atomic status channel for desktop phases and interview input |
 | [`pipeline/iterations.py`](factory/pipeline/iterations.py) | Additional requests, immutable prior issues and specification amendments |
 | [`pipeline/design.py`](factory/pipeline/design.py) | Isolated design review and requirement evidence |
+| [`pipeline/design_session.py`](factory/pipeline/design_session.py) | Shared design review sessions, document repair journals and legacy review migration |
 | [`pipeline/repository.py`](factory/pipeline/repository.py) | Committed ledger, product identity and Git state |
 | [`pipeline/files.py`](factory/pipeline/files.py) | Source selection and local evidence directory |
 | [`pipeline/evaluate.py`](factory/pipeline/evaluate.py) | Live model evaluations with independent CLI checks |

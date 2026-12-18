@@ -101,6 +101,32 @@ class ReviewBudgetTest(unittest.TestCase):
                                     evidence="Independent evidence resolves it")
         self.assertEqual(dispute.state["budget"]["calls_used"], 2)
 
+    def test_finished_repair_call_counts_time_without_double_charging(self):
+        session = reviews.ReviewSession(self.project, 'finished-repair')
+        session.start_round('v1')
+        attempt = session.begin_attempt(agent='reviewer', context=CONTEXT)
+        session.finish_attempt(attempt, response=report('findings', [FINDING]))
+        session.begin_repair_call()
+        session.finish_repair_call()
+        active = session.state['budget']['active_seconds']
+        self.assertGreater(active, 0)
+        self.assertNotIn('repair_started_at', session.state['budget'])
+        session.record_repair('v2', ['regression'], evidence='Fixed R1')
+        self.assertEqual(session.state['budget']['calls_used'], 2)
+        self.assertEqual(session.state['budget']['active_seconds'], active)
+
+    def test_finishing_repair_vetoes_an_exhausted_time_budget(self):
+        from datetime import datetime, timedelta, timezone
+        session = reviews.ReviewSession(self.project, 'slow-repair')
+        session.begin_repair_call()
+        session.state['budget']['repair_started_at'] = (
+            datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        with self.assertRaisesRegex(reviews.ReviewError, 'active-time budget'):
+            session.finish_repair_call()
+        self.assertEqual(session.state['status'], 'blocked')
+        self.assertEqual(session.state['budget']['calls_used'], 1)
+        self.assertGreaterEqual(session.state['budget']['active_seconds'], 7200)
+
     def test_active_time_limit_blocks_before_new_call(self):
         session = reviews.ReviewSession(self.project, "time-issue")
         session.start_round("v1")

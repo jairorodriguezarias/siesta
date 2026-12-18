@@ -6,11 +6,17 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pipeline import design, model_selection, pi, repository
+from pipeline import design, design_session, model_selection, pi, repository, reviews
 
 
 SPEC = '# Timer\n\n## Acceptance criteria\n- R1: Print elapsed seconds.\n'
-PASS = json.dumps({'verdict': 'passed', 'findings': []})
+PASS = json.dumps({'version': 1, 'verdict': 'pass', 'summary': 'Supported', 'findings': []})
+
+
+def finding(message):
+    return json.dumps({'version': 1, 'verdict': 'findings', 'summary': message,
+                      'findings': [{'id': 'F1', 'severity': 'major', 'target': 'R1 / issues.md',
+                                    'evidence': message, 'requested_fix': message}]})
 
 
 class DesignGate(unittest.TestCase):
@@ -32,7 +38,231 @@ class DesignGate(unittest.TestCase):
         subprocess.run(['git', '-C', str(self.proj), 'commit', '-qm', 'Initial design'],
                        check=True)
 
-    def test_two_isolated_reviews_are_cached_only_for_the_same_design(self):
+    def shared_state(self):
+        paths = list((self.proj / '.siesta/reviews').glob('design-*.json'))
+        self.assertEqual(len(paths), 1)
+        return paths[0], json.loads(paths[0].read_text())
+
+    def test_deep_design_requires_two_clean_rounds_in_shared_session(self):
+        reviews.pin_project_policy(self.proj, 'deep')
+        answer = json.dumps({'version': 1, 'verdict': 'pass', 'summary': 'Supported', 'findings': []})
+        with patch.object(design, 'run_pi', return_value=answer) as run:
+            design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 6)
+        _, state = self.shared_state()
+        self.assertEqual(state['clean_streak'], 2)
+        self.assertEqual(state['budget']['calls_used'], 6)
+        self.assertEqual(state['rounds'][0]['version'], state['rounds'][1]['version'])
+
+    def test_design_budget_survives_interruption_and_prevents_more_calls(self):
+        with patch.object(design, 'run_pi', side_effect=KeyboardInterrupt()):
+            with self.assertRaises(KeyboardInterrupt):
+                design.review(self.proj, 'A timer')
+        path, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 1)
+        state['budget']['calls_used'] = state['budget']['call_limit']
+        path.write_text(json.dumps(state))
+        with patch.object(design, 'run_pi') as run:
+            with self.assertRaisesRegex(RuntimeError, 'budget exhausted'):
+                design.review(self.proj, 'A timer')
+        run.assert_not_called()
+
+    def test_design_active_time_limit_vetoes_otherwise_clean_report(self):
+        from datetime import datetime, timedelta, timezone
+        before = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        answer = json.dumps({'version': 1, 'verdict': 'pass', 'summary': 'Supported', 'findings': []})
+        with patch('pipeline.reviews._now', return_value=before), \
+             patch.object(design, 'run_pi', return_value=answer) as run:
+            with self.assertRaisesRegex(RuntimeError, 'active-time budget'):
+                design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 1)
+        self.assertFalse(repository.load_state(self.proj).get('design'))
+
+    def test_repair_checks_and_commit_resume_without_duplication(self):
+        spec = (self.proj / 'spec.md').read_text()
+        plan = (self.proj / 'issues.md').read_text() + '\nDocument the output format.\n'
+        proposal = json.dumps({'version': 1, 'summary': 'Clarify output.',
+                               'spec': spec, 'plan': plan})
+        save = design_session._save
+
+        def interrupt_after_checks(path, ledger, session):
+            if ledger['repairs'] and ledger['repairs'][-1]['status'] == 'committed':
+                raise KeyboardInterrupt()
+            save(path, ledger, session)
+
+        with patch.object(design, 'run_pi', side_effect=[finding('Clarify output.')] * 3 + [proposal]), \
+             patch.object(design_session, '_save', side_effect=interrupt_after_checks):
+            with self.assertRaises(KeyboardInterrupt):
+                design.review(self.proj, 'A timer')
+        head = repository.checked_git(self.proj, 'rev-parse', 'HEAD')
+        _, before = self.shared_state()
+        self.assertTrue(before['repairs'][0]['checks_complete'])
+        self.assertEqual(before['budget']['calls_used'], 4)
+        with patch.object(design, 'run_pi', return_value=PASS) as run, \
+             patch.object(repository, 'commit', wraps=repository.commit) as commit:
+            design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 3)
+        commit.assert_not_called()
+        self.assertEqual(head, repository.checked_git(self.proj, 'rev-parse', 'HEAD'))
+        _, after = self.shared_state()
+        self.assertEqual(after['repair_count'], 1)
+        self.assertEqual(after['budget']['calls_used'], 7)
+
+    def test_interrupted_planner_resumes_findings_and_spends_another_call(self):
+        spec = (self.proj / 'spec.md').read_text()
+        plan = (self.proj / 'issues.md').read_text() + '\nDocument the output format.\n'
+        proposal = json.dumps({'version': 1, 'summary': 'Clarify output.',
+                               'spec': spec, 'plan': plan})
+        with patch.object(design, 'run_pi', side_effect=[finding('Clarify output.')] * 3 + [KeyboardInterrupt()]):
+            with self.assertRaises(KeyboardInterrupt):
+                design.review(self.proj, 'A timer')
+        with patch.object(design, 'run_pi', side_effect=[proposal, PASS, PASS, PASS]) as run:
+            design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_args_list[0].kwargs['agent'], 'planner')
+        _, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 8)
+        self.assertEqual(state['repair_count'], 1)
+        self.assertEqual(len(state['rounds']), 2)
+
+    def test_deep_repair_requires_two_clean_rounds_on_repaired_documents(self):
+        reviews.pin_project_policy(self.proj, 'deep')
+        spec = (self.proj / 'spec.md').read_text()
+        plan = (self.proj / 'issues.md').read_text() + '\nDocument the output format.\n'
+        proposal = json.dumps({'version': 1, 'summary': 'Clarify output.',
+                               'spec': spec, 'plan': plan})
+        with patch.object(design, 'run_pi', side_effect=[finding('Clarify output.')] * 3 + [proposal] + [PASS] * 6):
+            design.review(self.proj, 'A timer')
+        _, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 10)
+        self.assertEqual([r['status'] for r in state['rounds']], ['repaired', 'clean', 'clean'])
+        self.assertNotEqual(state['rounds'][0]['version'], state['rounds'][1]['version'])
+        self.assertEqual(state['rounds'][1]['version'], state['rounds'][2]['version'])
+
+    def test_mechanical_findings_veto_unanimous_model_approval(self):
+        plan = (self.proj / 'issues.md').read_text().replace('R1: Print elapsed seconds.\n', '')
+        (self.proj / 'issues.md').write_text(plan)
+        repository.commit(self.proj, 'Missing requirement mapping')
+        with patch.object(design, 'run_pi', side_effect=[PASS, PASS, PASS, 'invalid repair']):
+            with self.assertRaisesRegex(RuntimeError, 'repair'):
+                design.review(self.proj, 'A timer')
+        _, state = self.shared_state()
+        report = state['rounds'][0]['report']
+        self.assertEqual(report['verdict'], 'findings')
+        self.assertEqual(report['findings'][0]['id'], 'python/plan')
+        self.assertIn('R1', report['findings'][0]['evidence'])
+        self.assertFalse(repository.load_state(self.proj).get('design'))
+        ledger = json.loads((self.proj / '.siesta/design-review.json').read_text())
+        self.assertEqual(ledger['repair_attempts'][0]['status'], 'failed')
+        self.assertEqual(ledger['repair_attempts'][0]['response'], 'invalid repair')
+
+    def test_unchanged_repair_cannot_start_another_review(self):
+        proposal = json.dumps({'version': 1, 'summary': 'Already correct.',
+                               'spec': (self.proj / 'spec.md').read_text(),
+                               'plan': (self.proj / 'issues.md').read_text()})
+        with patch.object(design, 'run_pi', side_effect=[finding('Clarify output.')] * 3 + [proposal]), \
+             patch.object(repository, 'commit') as commit:
+            with self.assertRaisesRegex(RuntimeError, 'new version'):
+                design.review(self.proj, 'A timer')
+        commit.assert_not_called()
+        _, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 4)
+
+    def test_review_instruction_changes_invalidate_cached_approval(self):
+        with patch.object(design, 'run_pi', return_value=PASS) as run:
+            design.review(self.proj, 'A timer')
+            with patch.object(design_session, 'DIRECTIVE', design_session.DIRECTIVE + '\nCheck timing units.'):
+                design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 6)
+
+    def test_symlinked_reviewer_artifact_is_rejected_before_invocation(self):
+        folder = design._ledger_path(self.proj).parent
+        target = self.proj / 'outside.txt'
+        target.write_text('Preserve this data')
+        (folder / 'design-design-comprehension-reviewer.txt').symlink_to(target)
+        with patch.object(design, 'run_pi', return_value=PASS) as run:
+            with self.assertRaisesRegex(RuntimeError, 'symlink'):
+                design.review(self.proj, 'A timer')
+        run.assert_not_called()
+        self.assertEqual(target.read_text(), 'Preserve this data')
+
+    def test_legacy_design_revalidates_without_resetting_attempts(self):
+        path = design._ledger_path(self.proj)
+        path.write_text(json.dumps({'version': 1, 'status': 'approved',
+            'fingerprint': 'old-policy', 'repairs': [], 'rounds': [{
+                'status': 'clean', 'attempts': {
+                    agent: [{'number': 1, 'status': 'valid', 'response': 'legacy pass'}]
+                    for agent, _ in design.DESIGN_REVIEWERS}}]}))
+        with patch.object(design, 'run_pi', return_value=PASS) as run:
+            design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 3)
+        _, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 6)
+        self.assertEqual(len(state['rounds'][0]['attempts']), 6)
+        self.assertEqual(state['status'], 'approved')
+
+    def test_legacy_exhausted_reviewer_cannot_gain_another_retry(self):
+        path = design._ledger_path(self.proj)
+        path.write_text(json.dumps({'version': 1, 'status': 'reviewing',
+            'fingerprint': 'old-policy', 'repairs': [], 'rounds': [{
+                'status': 'reviewing', 'attempts': {
+                    'design-comprehension-reviewer': [
+                        {'number': 1, 'status': 'invalid'},
+                        {'number': 2, 'status': 'running'}]}}]}))
+        with patch.object(design, 'run_pi') as run:
+            with self.assertRaisesRegex(RuntimeError, 'retry exhausted'):
+                design.review(self.proj, 'A timer')
+        run.assert_not_called()
+        _, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 2)
+        self.assertEqual(state['status'], 'blocked')
+
+    def test_interrupted_legacy_migration_still_imports_used_attempts(self):
+        path = design._ledger_path(self.proj)
+        path.write_text(json.dumps({'version': 1, 'status': 'approved',
+            'fingerprint': 'old-policy', 'repairs': [], 'rounds': [{
+                'status': 'clean', 'attempts': {
+                    agent: [{'number': 1, 'status': 'valid'}]
+                    for agent, _ in design.DESIGN_REVIEWERS}}]}))
+        start_round = reviews.ReviewSession.start_round
+
+        def interrupted(session, *args, **kwargs):
+            start_round(session, *args, **kwargs)
+            raise KeyboardInterrupt()
+
+        with patch.object(reviews.ReviewSession, 'start_round', interrupted), \
+             patch.object(design, 'run_pi') as run:
+            with self.assertRaises(KeyboardInterrupt):
+                design.review(self.proj, 'A timer')
+            run.assert_not_called()
+        with patch.object(design, 'run_pi', return_value=PASS):
+            design.review(self.proj, 'A timer')
+        _, state = self.shared_state()
+        self.assertEqual(state['budget']['calls_used'], 6)
+        self.assertEqual(len(state['rounds'][0]['attempts']), 6)
+
+    def test_insufficient_design_evidence_blocks_without_repeating_same_context(self):
+        answer = json.dumps({'version': 1, 'verdict': 'insufficient_evidence',
+                             'summary': 'The approved intent does not specify timing units.',
+                             'findings': []})
+        with patch.object(design, 'run_pi', return_value=answer) as run:
+            with self.assertRaisesRegex(RuntimeError, 'insufficient evidence'):
+                design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 1)
+        _, state = self.shared_state()
+        self.assertEqual(state['status'], 'blocked')
+
+    def test_document_mutation_during_review_invalidates_approval(self):
+        def answer(*args, **kwargs):
+            if kwargs['agent'] == 'design-readiness-reviewer':
+                (self.proj / 'issues.md').write_text('Replaced by unrelated work')
+            return PASS
+
+        with patch.object(design, 'run_pi', side_effect=answer):
+            with self.assertRaisesRegex(RuntimeError, 'changed during design review'):
+                design.review(self.proj, 'A timer')
+        self.assertFalse(repository.load_state(self.proj).get('design'))
+
+    def test_three_isolated_reviews_are_cached_only_for_the_same_design(self):
         with patch.object(design, 'run_pi', return_value=PASS) as run:
             design.review(self.proj, 'A timer')
             self.assertEqual(run.call_count, 3)
@@ -166,12 +396,11 @@ class DesignGate(unittest.TestCase):
                                    'spec': initial_spec, 'plan': repaired_plan})
             if len([call for call in calls if call[3].get('agent') ==
                     'design-comprehension-reviewer']) == 1:
-                return json.dumps({'verdict': 'failed',
-                                   'findings': ['R1 needs a verifiable output test.']})
+                return finding('R1 needs a verifiable output test.')
             return PASS
 
         with patch.object(design, 'run_pi', side_effect=fake_pi), \
-                patch.object(design.repository, 'commit', return_value='repair-commit') as commit:
+                patch.object(design.repository, 'commit', wraps=repository.commit) as commit:
             design.review(self.proj, 'A timer')
 
         self.assertEqual(len(calls), 7)
@@ -184,7 +413,8 @@ class DesignGate(unittest.TestCase):
         ledger = json.loads((self.proj / '.siesta/design-review.json').read_text())
         self.assertEqual(ledger['status'], 'approved')
         self.assertEqual(len(ledger['repairs']), 1)
-        self.assertEqual(ledger['repairs'][0]['commit'], 'repair-commit')
+        self.assertEqual(ledger['repairs'][0]['commit'], repository.checked_git(
+            self.proj, 'rev-parse', 'HEAD').decode().strip())
 
     def test_invalid_scope_repair_is_not_written_or_committed(self):
         initial_spec = (self.proj / 'spec.md').read_text()
@@ -196,8 +426,7 @@ class DesignGate(unittest.TestCase):
             if kwargs.get('agent') == 'planner':
                 return json.dumps({'version': 1, 'summary': 'Expand scope.',
                                    'spec': changed_spec, 'plan': initial_plan})
-            return json.dumps({'verdict': 'failed',
-                               'findings': ['The plan needs a concrete test strategy.']})
+            return finding('The plan needs a concrete test strategy.')
 
         with patch.object(design, 'run_pi', side_effect=fake_pi), \
                 patch.object(design.repository, 'commit') as commit:
@@ -216,13 +445,12 @@ class DesignGate(unittest.TestCase):
             agent = kwargs.get('agent')
             calls.append(agent)
             if agent == 'planner':
-                return json.dumps({'version': 1, 'summary': 'No document change.',
-                                   'spec': initial_spec, 'plan': initial_plan})
-            return json.dumps({'verdict': 'failed',
-                               'findings': ['Coverage remains unclear.']})
+                return json.dumps({'version': 1, 'summary': 'Clarify test setup.',
+                                   'spec': initial_spec, 'plan': initial_plan + '\n' * calls.count('planner')})
+            return finding('Coverage remains unclear.')
 
         with patch.object(design, 'run_pi', side_effect=fake_pi), \
-                patch.object(design.repository, 'commit', return_value='repair'):
+                patch.object(design.repository, 'commit', wraps=repository.commit):
             with self.assertRaisesRegex(RuntimeError, 'repair limit'):
                 design.review(self.proj, 'A timer')
         ledger = json.loads((self.proj / '.siesta/design-review.json').read_text())

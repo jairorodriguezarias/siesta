@@ -314,6 +314,18 @@ class ReviewSession:
         self.state["budget"]["repair_started_at"] = _now()
         self._save()
 
+    def finish_repair_call(self) -> None:
+        """Charge elapsed model time even when its proposal fails validation."""
+        self._active()
+        started = self.state['budget'].pop('repair_started_at', None)
+        if started is None:
+            raise ReviewError('no repair call is running')
+        self.state['budget']['repair_recovery_charged'] = True
+        within_budget = self._charge_active_time(started)
+        self._save()
+        if not within_budget:
+            raise ReviewError('review active-time budget exhausted')
+
     def begin_external_call(self) -> None:
         self._active()
         self._charge_call()
@@ -526,9 +538,25 @@ class ReviewSession:
         self._save()
         return parsed
 
+    def record_mechanical_report(self, report: dict) -> None:
+        """Bind Python's checks to this round without inventing a model call."""
+        self._active()
+        current = self._current_round()
+        if current['status'] not in {'reviewing', 'insufficient_evidence'}:
+            raise ReviewError('mechanical checks require an open review round')
+        parsed = validate_report(report)
+        if parsed['verdict'] == 'insufficient_evidence':
+            raise ReviewError('mechanical checks must report a result or concrete findings')
+        previous = current.get('mechanical_report')
+        if previous is not None and previous != parsed:
+            raise ReviewError('mechanical evidence changed within the reviewed version')
+        current['mechanical_report'] = parsed
+        self._save()
+
     def _complete_reviewer_group(self, current: dict) -> None:
         reports = [current["reviewer_reports"][agent] for agent in current["reviewers"]]
-        findings = []
+        findings = [{**item, 'id': f"python/{item['id']}"}
+                    for item in current.get('mechanical_report', {}).get('findings', [])]
         for agent, report in zip(current["reviewers"], reports):
             findings.extend({**item, "id": f"{agent}/{item['id']}"}
                             for item in report["findings"])

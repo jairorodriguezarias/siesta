@@ -101,8 +101,8 @@ case "$model" in
         echo '{"version":1,"verdict":"pass","summary":"The active issue satisfies its requirements.","findings":[]}' ;;
       *"Independent design review by"*)
         case "$FAKE_PI_SCENARIO" in
-          design_rejected) echo '{"verdict":"failed","findings":["Specify the greeting output"]}' ;;
-          *) echo '{"verdict":"passed","findings":[]}' ;;
+          design_rejected) echo '{"version":1,"verdict":"findings","summary":"Missing output","findings":[{"id":"F1","severity":"major","target":"R1","evidence":"Output unspecified","requested_fix":"Specify the greeting output"}]}' ;;
+          *) echo '{"version":1,"verdict":"pass","summary":"Supported","findings":[]}' ;;
         esac ;;
       *"Independent requirement evidence audit"*)
         if [ "$FAKE_PI_SCENARIO" = "verify_mutates_during_audit" ]; then

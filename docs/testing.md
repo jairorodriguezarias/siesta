@@ -33,6 +33,8 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   independent format/simulation/live results, and tool-claim checks requiring
   structured execution records.
 - Isolated design review, malformed replies, changed requirements and cached approvals.
+  Design sessions exercise both review policies, persisted call/time limits,
+  mechanical vetoes, legacy attempt migration and interrupted repair commits.
 - Requirement mappings to actual passing pytest IDs, including parametrized IDs.
 - Product changes during verification, failed completion commits and legacy resume gates.
 - Existing-project selection, explicit adoption, append-only iterations, repeated

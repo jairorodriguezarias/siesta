@@ -43,8 +43,11 @@ implementation readiness. Python also requires every acceptance ID to map to
 an issue with a test strategy and rejects forward, missing or self-dependencies.
 Blocking findings can trigger up to two planner-proposed document repairs. Python
 keeps acceptance criteria and completed issue bodies fixed, validates and
-commits each repair, then reruns all three reviews. Approval is cached against
-exact document contents, agent definitions and model routes.
+commits each repair, then reruns all three reviews. `design_session.py` runs
+these calls through the common persisted review engine, including the deep
+policy's two clean rounds and call/time budgets. Approval is cached against
+exact document contents, agent definitions, review instructions, policy and
+model routes. Legacy attempts remain consumed during structured revalidation.
 
 Review is a model judgment. It can miss defects or raise a mistaken finding.
 Only Python can declare the mechanical suite successful. Evidence review adds
