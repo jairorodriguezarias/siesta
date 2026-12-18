@@ -92,8 +92,6 @@ scenarios:
       - type: marker_outside_fences
         marker: "PROXY_DECISION: NEEDS_REVISION"
         expected: true
-      - type: contains
-        value: "destination"
 
   - id: fenced-example-is-not-approval
     inputs:
@@ -126,5 +124,3 @@ scenarios:
       - type: marker_outside_fences
         marker: "PROXY_DECISION: APPROVED"
         expected: false
-      - type: contains
-        value: "destination"

@@ -8,6 +8,9 @@ This runs format validation and the deterministic response fixtures. Add
 --real-skill-scenarios to send the same prompts to the configured consultant
 model. Live wording can differ, so the assertions check the decision marker
 and relevant cited evidence rather than a full response transcript.
+Revision and ambiguous cases do not require a particular explanatory word:
+valid paraphrases retain the same authorization outcome. The explicit decision
+IDs in the approval/rejection cases remain evidence requirements of those prompts.
 
 Each prompt supplies the original intent, recorded decisions, specification,
 request and relevant context. Keep these inputs together when adding cases so
