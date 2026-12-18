@@ -180,16 +180,17 @@ answer("execute",''')
         self.assertEqual(self.git('rev-parse', 'HEAD').strip(), self.original_head)
         self.assertFalse(self.calls('execute'))
 
-    def test_missing_verification_fingerprint_reuses_only_the_bound_review(self):
+    def test_missing_verification_fingerprint_rechecks_changed_proxy_context(self):
         self.prepare()
         (self.proj / '.git/siesta-state.json').unlink()
         result = self.run_cli('--project', self.proj, '--resume')
         self.assertEqual(result.returncode, 0, result.stderr)
-        # The ignored review report remains bound to the unchanged product and
-        # review configuration, while the missing verification fingerprint
-        # forces a fresh verification.
-        self.assertFalse(self.calls('review'))
+        # Completion added a decision after the original review. Reopening the
+        # gate with lost checkpoint state must review this new proxy context.
+        self.assertEqual(len(self.calls('review')), 2)
         self.assertTrue(self.calls('verify'))
+        self.assertFalse(self.calls('execute'))
+        self.assertEqual(self.summaries('decision').count('Issue #1 completed'), 1)
 
 
     def test_missing_checkpoint_cannot_regenerate_an_existing_project(self):

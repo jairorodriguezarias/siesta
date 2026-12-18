@@ -43,18 +43,12 @@ def _approved_issue_review(project: Path, number: int) -> bool:
     if not path.is_file() or path.is_symlink():
         return False
     try:
-        record = json.loads(path.read_text())
-    except (OSError, ValueError):
+        record = reviews.ReviewSession(
+            project, path.stem, policy=reviews.project_policy(project), author="worker").state
+    except reviews.ReviewError:
         return False
-    if not isinstance(record, dict):
-        return False
-    rounds = record.get("rounds")
-    last_round = rounds[-1] if isinstance(rounds, list) and rounds else None
-    return (record.get("status") == "approved"
-            and isinstance(last_round, dict)
-            and last_round.get("status") == "clean"
-            and record.get("approved_version") == last_round.get("version")
-            and record.get("policy_name") == reviews.project_policy(project))
+    # This is historical issue evidence: subsequent issues may change the product.
+    return record["status"] == "approved"
 
 
 def prepare(project: Path, *, was_existing: bool, was_complete: bool,

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pipeline import issue_reviews, migration, model_selection, repository, reviews
+from pipeline import issue_reviews, migration, model_selection, repository, reviews, skill_versions
 from pipeline.pi import ROLE
 from pipeline.source_context import gather
 from pipeline.kb import Graph
@@ -34,7 +34,7 @@ class MigrationTest(unittest.TestCase):
         repository.commit(self.project, "Issue #1 implemented")
         evidence = self.project / ".siesta"
         evidence.mkdir()
-        (evidence / "skill-versions.json").write_text("{}\n")
+        skill_versions.pin_project(self.project)
         (evidence / "model-selection.json").write_text(json.dumps(
             model_selection.normalize_selection({}, role_defaults=ROLE)))
         (evidence / "review-policy.json").write_text('{"policy":"normal"}\n')
@@ -90,9 +90,13 @@ class MigrationTest(unittest.TestCase):
                                     "policy_name": reviews.project_policy(self.project),
                                     "rounds": [{"status": "clean", "version": version}]}))
         self.assertFalse(migration._approved_issue_review(self.project, 1))
-        path.write_text(json.dumps({"status": "approved", "approved_version": version,
-                                    "policy_name": reviews.project_policy(self.project),
-                                    "rounds": [{"status": "clean", "version": version}]}))
+        path.unlink()
+        session = reviews.ReviewSession(self.project, path.stem)
+        session.start_round(version, reviewers=reviewers)
+        attempt = session.begin_attempt(agent=reviewers[0], context={
+            "included": ["spec.md", "issues.md", "source.py"], "omitted": []})
+        session.finish_attempt(attempt, response=json.dumps({
+            "version": 1, "verdict": "pass", "summary": "Greeting verified", "findings": []}))
         self.assertTrue(migration._approved_issue_review(self.project, 1))
         (self.project / "source.py").write_text("def greet():\n    return 'hello, world'\n")
         self.assertTrue(migration._approved_issue_review(self.project, 1))

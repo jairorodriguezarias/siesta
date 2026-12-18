@@ -910,9 +910,12 @@ class PipelineRun(unittest.TestCase):
         # no issue-executor skill calls: both completed issues were skipped
         # (the path form only — the learner prompts also list the name)
         self.assertEqual(self.log_count("skills/issue-executor/"), 0)
-        # The same-version specialist approval is reused; design and project
-        # learning remain in this resumed call sequence.
-        self.assertEqual(self.log_count("consultant-model"), 2)
+        # Rewinding the checkpoint explicitly reopens review. The completion
+        # decision added after the original review changes the proxy context;
+        # both specialists and the proxy must approve that new context.
+        self.assertEqual(self.log_count("Agent identity: integration-reviewer"), 1)
+        self.assertEqual(self.log_count("Agent identity: quality-reviewer"), 1)
+        self.assertEqual(self.log_count("consultant-model"), 5)
         self.assertIn("0 blocked", result.stdout)
         self.assertEqual((self.proj() / ".pipeline-checkpoint").read_text().strip(),
                          "complete")

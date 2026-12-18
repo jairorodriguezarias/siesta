@@ -13,7 +13,8 @@ import urllib.request
 from pathlib import Path
 
 from pipeline import (agents, design, intent_review, issue_reviews, learn,
-                      model_selection, references, repository, reviews, text)
+                      references, repository, review_evidence, review_inputs,
+                      reviews, skill_versions, text)
 from pipeline.files import evidence_dir, source_files as _project_files
 from pipeline.kb import Graph
 from pipeline.pi import (CONFIG, FACTORY_SKILLS, GLOBAL_KB, ROLE, SKILLS, err,
@@ -1122,36 +1123,29 @@ class ReviewContextError(RuntimeError):
 
 
 def _review_configuration(proj: Path) -> str:
-    selection = (model_selection.load_project(proj)
-                 or model_selection.normalize_selection({}, role_defaults=ROLE))
-    routes = {}
-    definitions = {}
-    for agent_id in (*REVIEWERS, "consultant"):
-        agent = agents.get_agent(agent_id, model_role="consultant", context_kind="review")
-        routes[agent_id] = model_selection.resolve_route(
-            selection, "review", agent_id, agent.model_role)
-        definitions[agent_id] = agents.load_definition(agent)
-    proxy_skill = (FACTORY_SKILLS / "human-proxy" / "SKILL.md").read_text()
-    policy_path = Path(__file__).resolve().parents[2] / ".agents" / "references" / "definition-of-done.md"
-    policy = policy_path.read_text() if policy_path.is_file() else ""
+    proxy_path = skill_versions.resolve_paths(proj, (FACTORY_SKILLS / 'human-proxy',))[0]
     value = {
-        "routes": routes,
-        "definitions": definitions,
-        "proxy_skill": proxy_skill,
+        **review_inputs.configuration(proj, 'review', (*REVIEWERS, 'consultant', 'worker')),
+        "proxy_skill": (proxy_path / 'SKILL.md').read_text(),
         "review_prompt": REVIEW_PROMPT,
         "proxy_prompt": PROXY_REVIEW_PROMPT,
-        "definition_of_done": policy,
+        "approval_context": (_approval_context(proj, Graph(proj / 'kb/graph.json'))
+                             if (proj / 'kb/graph.json').is_file() else None),
     }
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
 def _review_version(proj: Path, configuration: str) -> str:
     digest = hashlib.sha256(configuration.encode())
+    if (proj / '.git').exists():
+        digest.update(repository.fingerprint(proj).encode())
+        return digest.hexdigest()
     for path in sorted(_project_files(proj), key=lambda item: item.relative_to(proj).as_posix()):
         digest.update(path.relative_to(proj).as_posix().encode() + b"\0")
         if path.is_symlink():
             digest.update(b"link\0" + os.fsencode(os.readlink(path)))
         elif path.is_file():
+            digest.update(b'executable\0' if path.stat().st_mode & 0o111 else b'file\0')
             with path.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(65536), b""):
                     digest.update(chunk)
@@ -1188,8 +1182,9 @@ def _review_session_id(proj: Path, configuration: str, version: str) -> str:
                 if session_path.parent.is_symlink() or session_path.is_symlink():
                     raise RuntimeError("review session cannot be a symlink")
                 if not session_path.exists():
-                    return review_id
-                state = json.loads(session_path.read_text())
+                    raise RuntimeError('Saved final-review session is missing')
+                state = reviews.ReviewSession(proj, review_id,
+                    policy=reviews.project_policy(proj), author='worker').state
                 if state.get("status") == "active":
                     rounds = state.get("rounds", [])
                     if not rounds:
@@ -1208,6 +1203,10 @@ def _review_session_id(proj: Path, configuration: str, version: str) -> str:
                     return review_id
         except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
             raise RuntimeError("saved final-review marker is malformed") from exc
+    elif (sequence_path.exists()
+          or any(name.startswith('final-') for name in review_evidence.registered_reviews(proj))
+          or any((evidence / 'reviews').glob('final-*.json'))):
+        raise RuntimeError('Saved final-review marker is missing; spent limits cannot be reset')
     sequence = 0
     if sequence_path.exists():
         try:
@@ -1217,6 +1216,7 @@ def _review_session_id(proj: Path, configuration: str, version: str) -> str:
     sequence += 1
     review_id = f"final-{sequence}-{configuration[:10]}"
     _write_review_json(sequence_path, {"sequence": sequence})
+    reviews.ReviewSession(proj, review_id, policy=reviews.project_policy(proj), author='worker')
     _write_review_json(marker, {"review_id": review_id, "configuration": configuration})
     return review_id
 
@@ -1388,6 +1388,8 @@ def review(proj: Path, kb: Graph) -> None:
                     session.finish_attempt(attempt_number, error=str(exc))
                 else:
                     session.finish_attempt(attempt_number, response=answer)
+                review_inputs.require_unchanged(session, version,
+                    _review_version(proj, _review_configuration(proj)))
                 if session.state["status"] == "blocked":
                     _block_final_review(
                         kb, session,
@@ -1423,6 +1425,8 @@ def review(proj: Path, kb: Graph) -> None:
             session.record_external_decision(
                 "consultant", approved=approved,
                 evidence=proxy_out or "Proxy returned no approval decision.")
+            review_inputs.require_unchanged(session, version,
+                _review_version(proj, _review_configuration(proj)))
             current = session.state["rounds"][-1]
 
         if current["status"] == "findings":
@@ -1452,6 +1456,9 @@ def review(proj: Path, kb: Graph) -> None:
             if repository.requirements_digest(proj) != contract:
                 _discard_residue(proj, 0, "review changed the requirements")
                 raise RuntimeError("Review fixes changed the requirements; work archived for recovery")
+            if _review_configuration(proj) != configuration:
+                session.block('Review configuration changed during repair')
+                raise RuntimeError('Review configuration changed during repair')
             repaired_version = _review_version(proj, configuration)
             if repaired_version == version:
                 raise RuntimeError("Review feedback did not produce a product change")
@@ -1470,6 +1477,8 @@ def review(proj: Path, kb: Graph) -> None:
             _commit(proj, "Review fixes awaiting approval")
             continue
         if session.state["status"] == "approved":
+            review_inputs.require_unchanged(session, version,
+                _review_version(proj, _review_configuration(proj)))
             ok("Review complete")
             return
         if session.state["status"] == "blocked":

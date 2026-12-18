@@ -6,9 +6,8 @@ import json
 import re
 from pathlib import Path
 
-from pipeline import agents, model_selection, repository, reviews, text
+from pipeline import agents, repository, review_inputs, reviews, text
 from pipeline.files import evidence_dir, source_files
-from pipeline.pi import ROLE
 from pipeline.source_context import GATHER_BUDGET, SOURCE_EXTS, gather
 
 
@@ -55,25 +54,13 @@ no findings when the included evidence cannot support a reliable decision."""
 
 def _issue_review_configuration(proj: Path, number: int, issue: str,
                                 reviewers: tuple[str, ...]) -> str:
-    selection = (model_selection.load_project(proj)
-                 or model_selection.normalize_selection({}, role_defaults=ROLE))
-    routes, definitions = {}, {}
-    for agent_id in reviewers:
-        agent = agents.get_agent(agent_id, model_role="consultant", context_kind="review")
-        routes[agent_id] = model_selection.resolve_route(
-            selection, "issue_review", agent_id, agent.model_role)
-        definitions[agent_id] = agents.load_definition(agent)
-    policy_path = Path(__file__).resolve().parents[2] / ".agents" / "references" / "definition-of-done.md"
-    policy = policy_path.read_text() if policy_path.is_file() else ""
     value = {
+        **review_inputs.configuration(proj, 'issue_review', (*reviewers, 'worker')),
         "issue": repository.issue_digest(issue),
         "number": number,
         "reviewers": reviewers,
-        "routes": routes,
-        "definitions": definitions,
         "prompt": ISSUE_REVIEW_PROMPT,
-        "definition_of_done": policy,
-        "review_policy": reviews.POLICIES["normal"],
+        "repair_prompt": ISSUE_REPAIR_PROMPT,
     }
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
@@ -277,6 +264,9 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
                         session.finish_attempt(attempt, error=str(exc))
                     else:
                         session.finish_attempt(attempt, response=answer)
+                    review_inputs.require_unchanged(session, version, _issue_review_version(
+                        proj, number, issue, base_head,
+                        _issue_review_configuration(proj, number, issue, reviewers)))
                     if session.state["status"] == "blocked":
                         return False
                     report = round_state["reviewer_reports"].get(agent_id)
@@ -319,6 +309,9 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
             if repository.requirements_digest(proj) != contract:
                 session.block("issue-review repair changed the requirements")
                 return False
+            if _issue_review_configuration(proj, number, issue, reviewers) != configuration:
+                session.block('issue-review configuration changed during repair')
+                return False
             repaired_version = _issue_review_version(
                 proj, number, issue, base_head, configuration)
             if repaired_version == version:
@@ -342,6 +335,9 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
                                  "Issue regression suite passed after the repair.", passed=True)
             continue
         if session.state["status"] == "approved":
+            review_inputs.require_unchanged(session, version, _issue_review_version(
+                proj, number, issue, base_head,
+                _issue_review_configuration(proj, number, issue, reviewers)))
             return session.state.get("approved_version") == version
         if session.state["status"] == "blocked":
             return False
