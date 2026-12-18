@@ -1177,7 +1177,8 @@ def _write_review_json(path: Path, value: dict) -> None:
     temporary.replace(path)
 
 
-def _review_session_id(proj: Path, configuration: str, version: str) -> str:
+def _saved_review_marker(proj: Path) -> dict | None:
+    """Read the pointer without allowing missing evidence to reset spent limits."""
     evidence = proj / ".siesta"
     marker = evidence / "active-final-review.json"
     sequence_path = evidence / "final-review-sequence.json"
@@ -1192,36 +1193,77 @@ def _review_session_id(proj: Path, configuration: str, version: str) -> str:
             if not isinstance(review_id, str) or not re.fullmatch(
                     r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", review_id):
                 raise RuntimeError("saved final-review identifier is invalid")
-            if saved["configuration"] == configuration:
-                session_path = evidence / "reviews" / f"{review_id}.json"
-                if session_path.parent.is_symlink() or session_path.is_symlink():
-                    raise RuntimeError("review session cannot be a symlink")
-                if not session_path.exists():
-                    raise RuntimeError('Saved final-review session is missing')
-                state = reviews.ReviewSession(proj, review_id,
-                    policy=reviews.project_policy(proj), author='worker').state
-                if state.get("status") == "active":
-                    rounds = state.get("rounds", [])
-                    if not rounds:
-                        return review_id
-                    current = rounds[-1]
-                    if current.get("version") == version or current.get("status") == "findings":
-                        return review_id
-                    if (current.get("status") == "repaired" and state.get("repairs")
-                            and state["repairs"][-1].get("post_version") == version):
-                        return review_id
-                if (state.get("status") == "approved"
-                        and state.get("approved_version") == version):
-                    return review_id
-                if (state.get("status") == "blocked" and state.get("rounds")
-                        and state["rounds"][-1].get("version") == version):
-                    return review_id
+            if not isinstance(saved["configuration"], str):
+                raise RuntimeError("saved final-review configuration is invalid")
+            return saved
         except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
             raise RuntimeError("saved final-review marker is malformed") from exc
     elif (sequence_path.exists()
           or any(name.startswith('final-') for name in review_evidence.registered_reviews(proj))
           or any((evidence / 'reviews').glob('final-*.json'))):
         raise RuntimeError('Saved final-review marker is missing; spent limits cannot be reset')
+    return None
+
+
+def _saved_review_state(proj: Path, review_id: str) -> dict:
+    session_path = proj / '.siesta' / 'reviews' / f'{review_id}.json'
+    if session_path.parent.is_symlink() or session_path.is_symlink():
+        raise RuntimeError('review session cannot be a symlink')
+    if not session_path.exists():
+        raise RuntimeError('Saved final-review session is missing')
+    state = reviews.ReviewSession(proj, review_id,
+        policy=reviews.project_policy(proj), author='worker').state
+    for round_ in state['rounds']:
+        if (round_['reviewers'] != list(REVIEWERS)
+                or round_['external_approver'] != 'consultant'):
+            raise RuntimeError('Saved final review does not require all specialists and the proxy')
+        decision = round_.get('external_decision')
+        if decision and decision['approved'] != _proxy_approved(decision['evidence']):
+            raise RuntimeError('Saved proxy decision differs from its original response')
+    return state
+
+
+def _proxy_approved(response: str) -> bool:
+    signals = text.without_fences(response)
+    return bool(text.APPROVED.search(signals)
+                and not text.REJECTED.search(signals)
+                and not text.NEEDS_REVISION.search(signals))
+
+
+def review_approval(proj: Path) -> dict | None:
+    """Return the current binding only after validating original review evidence."""
+    configuration = _review_configuration(proj)
+    product = repository.fingerprint(proj)
+    saved = _saved_review_marker(proj)
+    if saved is None or saved['configuration'] != configuration:
+        return None
+    state = _saved_review_state(proj, saved['review_id'])
+    version = hashlib.sha256((configuration + product).encode()).hexdigest()
+    if state['status'] == 'approved' and state.get('approved_version') == version:
+        return {'reviewed_product': product, 'reviewed_configuration': configuration}
+    return None
+
+
+def _review_session_id(proj: Path, configuration: str, version: str) -> str:
+    saved = _saved_review_marker(proj)
+    if saved is not None and saved['configuration'] == configuration:
+        review_id = saved['review_id']
+        state = _saved_review_state(proj, review_id)
+        rounds = state.get('rounds', [])
+        current = rounds[-1] if rounds else None
+        if state['status'] == 'active':
+            if not current or current['version'] == version or current['status'] == 'findings':
+                return review_id
+            if (current['status'] == 'repaired' and state.get('repairs')
+                    and state['repairs'][-1]['post_version'] == version):
+                return review_id
+        if state['status'] == 'approved' and state.get('approved_version') == version:
+            return review_id
+        if state['status'] == 'blocked' and current and current['version'] == version:
+            return review_id
+    evidence = proj / '.siesta'
+    marker = evidence / 'active-final-review.json'
+    sequence_path = evidence / 'final-review-sequence.json'
     sequence = 0
     if sequence_path.exists():
         try:
@@ -1410,8 +1452,10 @@ def review(proj: Path, kb: Graph) -> None:
                         cwd=proj,
                         artifact=evidence_dir(proj) / f"{agent_id}-{round_state['number']}.txt",
                         phase_name="review")
-                except Exception as exc:
+                except BaseException as exc:
                     session.finish_attempt(attempt_number, error=str(exc))
+                    if not isinstance(exc, Exception):
+                        raise
                 else:
                     session.finish_attempt(attempt_number, response=answer)
                 review_inputs.require_unchanged(session, version,
@@ -1436,20 +1480,19 @@ def review(proj: Path, kb: Graph) -> None:
                 session.begin_external_call()
             except reviews.ReviewError as exc:
                 _block_final_review(kb, session, str(exc))
-            proxy_out = run_pi(
-                "consultant",
-                PROXY_REVIEW_PROMPT.format(
-                    reports=reports, context=_approval_context(proj, kb)),
-                reports, skills=(FACTORY_SKILLS / "human-proxy",),
-                artifact=evidence_dir(proj) / f"proxy-{current['number']}.txt",
-                cwd=proj, tools="no", phase_name="review")
+            try:
+                proxy_out = run_pi(
+                    "consultant",
+                    PROXY_REVIEW_PROMPT.format(
+                        reports=reports, context=_approval_context(proj, kb)),
+                    reports, skills=(FACTORY_SKILLS / "human-proxy",),
+                    artifact=evidence_dir(proj) / f"proxy-{current['number']}.txt",
+                    cwd=proj, tools="no", phase_name="review")
+            finally:
+                session.finish_external_call()
             kb.node("proxy_decision", "Proxy review approval", proxy_out)
-            approval = text.without_fences(proxy_out)
-            approved = bool(text.APPROVED.search(approval)
-                            and not text.REJECTED.search(approval)
-                            and not text.NEEDS_REVISION.search(approval))
             session.record_external_decision(
-                "consultant", approved=approved,
+                "consultant", approved=_proxy_approved(proxy_out),
                 evidence=proxy_out or "Proxy returned no approval decision.")
             review_inputs.require_unchanged(session, version,
                 _review_version(proj, _review_configuration(proj)))

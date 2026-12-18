@@ -115,7 +115,7 @@ def _apply(project: Path, update: dict) -> None:
     if history != after_history:
         _write_json(history_path, after_history)
     if state_path:
-        for key in ('design', 'reviewed_product', 'verified_product'):
+        for key in ('design', 'reviewed_product', 'reviewed_configuration', 'verified_product'):
             state.pop(key, None)
         if update['completed_project']:
             state[REVALIDATION_KEY] = True

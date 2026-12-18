@@ -274,8 +274,10 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
                             artifact=evidence_dir(proj) /
                             f"issue-{number}-{agent_id}-{round_state['number']}.txt",
                             phase_name="issue_review")
-                    except Exception as exc:
+                    except BaseException as exc:
                         session.finish_attempt(attempt, error=str(exc))
+                        if not isinstance(exc, Exception):
+                            raise
                     else:
                         session.finish_attempt(attempt, response=answer)
                     review_inputs.require_unchanged(session, version, _issue_review_version(

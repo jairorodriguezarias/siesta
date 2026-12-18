@@ -80,8 +80,9 @@ reanudación y aislamiento entre proyectos.
 **Dependencias:** #1–#2.
 
 Auditoría actual: la contraevidencia ya se invoca desde las revisiones de código,
-con adjudicación independiente y nueva revisión. Sigue pendiente el cotejo
-completo de consumidores y de recuperación del presupuesto temporal.
+con adjudicación independiente y nueva revisión. Las interrupciones gestionables
+de especialistas y proxy conservan su tiempo activo. Sigue pendiente el cotejo
+completo de consumidores.
 Ver [auditoría de cierre](completion-audit.md).
 
 Implementar informes estructurados, validación de resultados, seguimiento de
@@ -115,16 +116,16 @@ agotamiento de intentos y conservación de límites al reanudar.
 - python -B -m unittest discover -s tests -v: 373 tests aprobados con el
   entorno virtual temporal que proporciona pytest 9.2.0.
 - docs/review-policy.md: esquema de informe, políticas y transiciones.
-- La capa común ya está lista; los flujos finales y por issue se conectan en
-  I04 e I05.
+- `tests.test_review_elapsed`: presupuesto persistido tras interrupciones de
+  especialistas/proxy, reintentos limitados y espera excluida del tiempo activo.
 
 ## Issue #4: Sustituir la revisión final por especialistas independientes
 
 **Estado:** In progress
 **Dependencias:** #3.
 
-Auditoría actual: el punto de entrada de revisión valida contenido y configuración;
-el checkpoint de la CLI aún debe invalidarse cuando cambian definiciones de agentes.
+Auditoría actual: revisión y checkpoint CLI validan contenido, configuración e
+informes originales. Falta completar el cotejo integral de aceptación.
 Ver [auditoría de cierre](completion-audit.md).
 
 Incorporar un revisor de integración y requisitos y otro de calidad del código.
@@ -144,6 +145,9 @@ cambios posteriores a una aprobación.
 
 - `tests.test_agents.AgentPermissions.test_review_specialists_are_separate_tool_free_agents`:
   ambos agentes tienen identidades y permisos independientes sin herramientas.
+- `tests.test_review_checkpoint`: definiciones/prompts/política modificados,
+  evidencia ausente o contradictoria, especialistas obligatorios, barreras
+  durante QA y reanudación sin duplicar implementación ni finalización.
 - `tests.test_reviews.ReviewBudgets.test_required_reviewer_group_needs_each_independent_pass`,
   `test_external_approval_waits_until_both_specialists_pass` y
   `test_external_rejection_becomes_a_repairable_finding`: rechazo hasta que
@@ -624,6 +628,8 @@ incrementa tiempo activo. El canal de estado publica agente, modelo, ronda,
 hallazgos y presupuesto; el frontal los muestra y deja tokens/coste como
 desconocidos. `test_review_budget.py` cubre agotamiento, reanudación,
 interrupción y espera; `web_smoke.mjs` comprueba la vista y el selector profundo.
+`test_review_elapsed.py` comprueba también los consumidores finales y por issue
+con reloj controlado: interrupciones, presupuesto agotado y espera al reanudar.
 Suite Python completa: 467 tests, `/tmp/siesta-test-venv/bin/python -B -m
 unittest discover -s tests -q`, exit 0. Browser: `node factory/tests/web_smoke.mjs`,
 exit 0.

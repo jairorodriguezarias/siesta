@@ -65,6 +65,7 @@ class ModelSelectionTransactions(unittest.TestCase):
         subprocess.run(['git', 'init', '-q', str(self.project)], check=True)
         repository.save_state(self.project, {
             'design': 'approved-design', 'reviewed_product': 'approved-product',
+            'reviewed_configuration': 'approved-configuration',
             'verified_product': 'approved-product', 'unrelated': 'preserve-me'})
         (self.project / '.pipeline-checkpoint').write_text('complete\n')
         (self.project / 'verify_verdict.txt').write_text('VERIFY_PASSED\n')
@@ -73,6 +74,7 @@ class ModelSelectionTransactions(unittest.TestCase):
         state = repository.load_state(self.project)
         self.assertNotIn('design', state)
         self.assertNotIn('reviewed_product', state)
+        self.assertNotIn('reviewed_configuration', state)
         self.assertNotIn('verified_product', state)
         self.assertEqual(state['unrelated'], 'preserve-me')
         self.assertEqual((self.project / '.pipeline-checkpoint').read_text(), 'phase-2\n')

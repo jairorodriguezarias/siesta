@@ -10,9 +10,9 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Contraevidencia conectada a revisiones de código; pendiente cotejo final de consumidores y recuperación temporal. |
-| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding | Reabierta: el gate comprueba contenido y configuración; falta invalidar el checkpoint CLI al cambiar definiciones y completar el cotejo. |
-| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas | Evidencia, cambios durante revisión y disputas cubiertos; pendiente cotejo final de recuperación y tiempo activo. |
+| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Contraevidencia y tiempo de interrupciones gestionables conectados; pendiente cotejo final de consumidores. |
+| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Checkpoint CLI vinculado a contenido, configuración e informes originales; pendiente cotejo final de aceptación. |
+| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Evidencia, cambios durante revisión, disputas y tiempo de interrupciones cubiertos; pendiente cotejo final de recuperación. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
@@ -558,6 +558,61 @@ El cotejo final de I03–I05 continúa abierto: faltan el checkpoint de configur
 y la recuperación temporal de especialistas/proxy, además del cotejo restante
 de consumidores. Esta validación no sustituye la evaluación con modelos reales
 de I17.
+
+## Incremento: checkpoints y tiempo de revisiones interrumpidas
+
+La CLI valida la sesión original antes de reutilizar una revisión activa. El
+checkpoint guarda contenido y configuración; la sesión debe conservar los dos
+especialistas obligatorios y el proxy, cuyos marcadores se vuelven a interpretar
+con el mismo parser usado en la llamada original. Un rechazo, una petición de
+revisión o un ejemplo entre fences no se convierten en aprobación por el campo
+guardado `approved`. Se reutilizan las mismas funciones de lectura de evidencia
+en la revisión y en la barrera CLI.
+
+Cambiar definiciones, prompts o Definition of Done obliga a revisar otra vez.
+La ausencia o corrupción de evidencia actual bloquea; un checkpoint antiguo
+sin configuración puede reutilizar una sesión independiente intacta. Los
+cambios en skills activas no sustituyen las versiones fijadas del proyecto.
+La barrera se comprueba antes y después de QA y del informe de requisitos. Una
+mutación retira la aprobación, guarda `VERIFY_FAILED` y vuelve a fase 3 sin
+registrar una entrega ni repetir implementación completada. Los proyectos ya
+terminados mantienen su salida histórica sin trabajo duplicado.
+
+Los especialistas registran el tiempo antes de propagar una interrupción; el
+proxy lo hace en `finally`. Proxy y reparaciones comparten el cierre de consumo.
+Reanudar cobra el nuevo intento y excluye la espera entre ejecuciones. El
+presupuesto agotado sigue bloqueado. Esto cubre interrupciones gestionables,
+incluidas `KeyboardInterrupt`, `SystemExit` y `DesktopShutdown`; no acredita
+recuperación del tiempo exacto ante `SIGKILL` o pérdida de alimentación.
+
+Las pruebas independientes reprodujeron quince fallos de checkpoint y ocho de
+tiempo antes del cambio. La revisión posterior encontró otros dos: se aceptaba
+un proxy con texto original de rechazo o una sesión sin el especialista de
+calidad. Se añadieron regresiones, incluidos ejemplos fenced y decisiones
+contradictorias. El cambio conserva la política anterior de abrir una sesión
+nueva cuando cambia la configuración, incluso si falta la sesión de la
+configuración antigua; no se concede aprobación a partir de esa sesión ausente.
+
+La prueba existente de verificación con marcador fenced también escribe un
+test fallido. Ahora exige fase 3 y ausencia de finalización: la mutación invalida
+la revisión antes de registrar una entrega UNVERIFIED. Se mantiene la exigencia
+de salida fallida y veredicto `VERIFY_FAILED`.
+
+Validación del incremento (2026-12-18):
+
+- `python3 -B -m unittest discover -s tests -v`, desde `factory`: 755 tests,
+  220.699 segundos, exit 0. Se reinició la suite tras incorporar los últimos
+  casos independientes y ajustar la expectativa de fase del test fenced.
+- Pruebas específicas: 23 casos de checkpoint y 13 de tiempo aprobados.
+  La revisión independiente comprobó además seis variantes de interrupción
+  por `DesktopShutdown` y `SystemExit`, sin modificar los archivos del repositorio.
+- `node --test factory/tests/test_snake.mjs`: 5/5.
+- `node factory/tests/web_smoke.mjs`: aprobado, sin errores de navegador.
+- Revisiones independientes, `bash -n factory/bin/siesta.sh` y
+  `git diff --check`: aprobados.
+
+I03–I05, I16 e I17 siguen abiertos para el cotejo restante; las llamadas de
+modelo fueron controladas y no hubo inferencia real.
 
 ## Siguientes pasos de cierre
 

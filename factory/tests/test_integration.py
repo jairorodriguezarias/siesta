@@ -853,11 +853,13 @@ class PipelineRun(unittest.TestCase):
         # an example, not a verdict — the marker gate matches fence-free.
         result = self.siesta("--auto", self.idea, scenario="verify_fenced")
         self.assertEqual(result.returncode, 1, result.stderr[-3000:])
-        self.assert_incomplete("phase-4")
+        # The fake verifier also adds a failing test: that product mutation
+        # withdraws review before completion can record even an unverified delivery.
+        self.assert_incomplete("phase-3")
         self.assertEqual((self.proj() / "verify_verdict.txt").read_text().strip(),
                          "VERIFY_FAILED")
-        self.assertTrue(any("Project NOT verified" in b
-                            for b in self.types(self.kb(), "blocker")))
+        self.assertIn('Review approval changed or is missing', result.stderr)
+        self.assertNotIn('Project complete:', '\n'.join(self.decisions()))
 
     # ─── verify verdict tells the truth (#6) ─────────────────────────────
 

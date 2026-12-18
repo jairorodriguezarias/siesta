@@ -321,11 +321,18 @@ class ReviewSession:
 
     def finish_repair_call(self) -> None:
         """Charge elapsed model time even when its proposal fails validation."""
+        self._finish_budget_call('repair')
+
+    def finish_external_call(self) -> None:
+        """Charge proxy time even when no decision arrives before interruption."""
+        self._finish_budget_call('external')
+
+    def _finish_budget_call(self, kind: str) -> None:
         self._active()
-        started = self.state['budget'].pop('repair_started_at', None)
+        started = self.state['budget'].pop(f'{kind}_started_at', None)
         if started is None:
-            raise ReviewError('no repair call is running')
-        self.state['budget']['repair_recovery_charged'] = True
+            raise ReviewError(f'no {kind} call is running')
+        self.state['budget'][f'{kind}_recovery_charged'] = True
         within_budget = self._charge_active_time(started)
         self._save()
         if not within_budget:

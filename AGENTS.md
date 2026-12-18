@@ -108,6 +108,13 @@ Workers and review fixes cannot rewrite either `spec.md` or `issues.md`.
 - Resume uses issue completion nodes as its ledger. Pending issues invalidate
   downstream review and verification. Failed verification resumes at phase 5.
   Completed projects do not repeat completion commits or project learning.
+- Active review checkpoints also validate the original specialist reports and
+  proxy decision against current product and review configuration. Changed
+  definitions or missing evidence reopen review or block; changes during
+  verification invalidate its verdict. Completed historical projects retain
+  their no-repeat behavior unless explicitly reopened.
+- Interrupted specialist and proxy calls persist their elapsed time before
+  propagating the interruption; time between runs does not consume the budget.
 - Active legacy projects lacking issue review evidence revalidate completed
   issues before new implementation. `.siesta/migration.json` records pinned
   configuration and review progress without duplicating completion nodes.

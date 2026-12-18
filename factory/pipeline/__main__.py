@@ -202,6 +202,36 @@ def _select_project(args) -> tuple[Path, str]:
     return proj, args.idea
 
 
+def _invalidate_review(proj: Path) -> None:
+    state = repository.load_state(proj)
+    for key in ('reviewed_product', 'reviewed_configuration', 'verified_product'):
+        state.pop(key, None)
+    repository.save_state(proj, state)
+    (proj / 'verify_verdict.txt').write_text('VERIFY_FAILED\n')
+    checkpoint = proj / '.pipeline-checkpoint'
+    if checkpoint.read_text().strip() in PHASE_ORDER[PHASE_ORDER.index('phase-4'):]:
+        checkpoint.write_text('phase-3\n')
+
+
+def _current_review(proj: Path) -> bool:
+    """Check the original approval, not just the checkpoint's cached hashes."""
+    try:
+        approval = phases.review_approval(proj)
+        state = repository.load_state(proj)
+        if approval and all(state.get(key) == value for key, value in approval.items()):
+            return True
+    except Exception:
+        _invalidate_review(proj)
+        raise
+    _invalidate_review(proj)
+    return False
+
+
+def _require_current_review(proj: Path) -> None:
+    if not _current_review(proj):
+        raise RuntimeError('Review approval changed or is missing; review and verification are required again')
+
+
 def _failure_learn(args, e) -> None:
     """Record failed execution in both project and global knowledge bases."""
     proj = args.proj
@@ -389,9 +419,8 @@ def _run(args) -> None:
     pending = sorted(set(issues) - completed)
     state = repository.load_state(proj)
     current = repository.fingerprint(proj)
-    if done('phase-4') and state.get('reviewed_product') != current:
-        log('Product changed since review — reviewing and verifying again')
-        checkpoint.write_text('phase-3\n')
+    if done('phase-4') and not _current_review(proj):
+        log('Review approval is stale or missing — reviewing and verifying again')
     if pending and done("phase-3"):
         log(f"Pending issues {pending} — resuming execution and invalidating review/verify")
         checkpoint.write_text("phase-2\n")
@@ -438,10 +467,15 @@ def _run(args) -> None:
     else:
         phase(4, "REVIEW — Code review")
         phases.review(proj, kb)
+        approval = phases.review_approval(proj)
+        if approval is None:
+            _invalidate_review(proj)
+            raise RuntimeError('Final review did not preserve a current independent approval')
         state = repository.load_state(proj)
-        state['reviewed_product'] = repository.fingerprint(proj)
+        state.update(approval)
         repository.save_state(proj, state)
     mark("phase-4")
+    _require_current_review(proj)
 
     # ─── PHASE 5: VERIFY (+ runtime smoke check) ─────────────────────────
     if done("phase-5"):
@@ -453,13 +487,9 @@ def _run(args) -> None:
         phase(5, "VERIFY — Runs locally?")
         before_verification = repository.fingerprint(proj)
         verdict = phases.verify(proj)
-        if repository.fingerprint(proj) != before_verification:
-            warn('Product changed during verification; review and tests are required again')
-            verdict = 'VERIFY_FAILED'
+        _require_current_review(proj)
         supported = design.verify(proj, phases.gather(proj), verdict == 'VERIFY_PASSED')
-        if repository.fingerprint(proj) != before_verification:
-            warn('Product changed during the evidence audit; its test results are stale')
-            supported = design.verify(proj, '', False)
+        _require_current_review(proj)
         if not supported:
             verdict = 'VERIFY_FAILED'
         (proj / 'verify_verdict.txt').write_text(verdict + '\n')

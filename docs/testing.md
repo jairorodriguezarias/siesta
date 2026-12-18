@@ -61,6 +61,13 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   sessions and pointers, pinned instructions, executable modes, symlink targets,
   changed intent/decisions and migration of historical issue approvals.
   Corrupted reports, checks, budgets and deep-policy versions cannot approve.
+- Active CLI checkpoints validate original review evidence and current agent
+  definitions, prompts, policy and pinned skills before reusing an approval.
+  Changes during QA or requirement auditing veto completion. Legacy checkpoints
+  can reuse intact approval evidence without new model calls; finished projects
+  preserve their historical verdict unless explicitly reopened.
+- Deterministic clocks verify interrupted issue/final specialists and proxies
+  retain call duration, exclude downtime and exhaust persisted time/retry limits.
 - Author counterevidence through issue/final review, independent adjudication,
   partial dismissals, upheld findings, fresh normal/deep rounds and preserved
   budgets across interruptions. A CLI integration uses real Git/pytest and a
