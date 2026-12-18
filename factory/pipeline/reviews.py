@@ -648,7 +648,8 @@ class ReviewSession:
         if attempt["number"] >= MAX_REVIEW_ATTEMPTS:
             self._block("reviewer failed after its single retry")
 
-    def record_counterevidence(self, finding_id: str, evidence: str) -> None:
+    def record_counterevidence(self, finding_id: str, evidence: str, *,
+                               response: str | None = None) -> None:
         self._active()
         finding_id = _text(finding_id, "finding id", limit=80)
         current = self._current_round()
@@ -658,6 +659,9 @@ class ReviewSession:
         if dispute["status"] != "uncontested":
             raise ReviewError("counterevidence was already recorded for this finding")
         dispute.update(status="pending", counterevidence=_text(evidence, "counterevidence"))
+        if response is not None:
+            dispute['author_response'] = _text(response, 'author response', limit=MAX_STORED_RESPONSE)
+            self.state['budget'].pop('repair_recovery_charged', None)
         self.state["updated_at"] = _now()
         self._save()
 
@@ -717,6 +721,7 @@ class ReviewSession:
             return False
         if error is not None:
             attempt["status"] = "failed"
+            _preserve_response(attempt, response)
             attempt["error"] = (error.strip()[:2000]
                                 if isinstance(error, str) and error.strip()
                                 else "adjudicator call failed without details")

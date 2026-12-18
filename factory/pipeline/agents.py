@@ -76,6 +76,12 @@ AGENTS = {
         allowed_contexts=("review",),
         response_format="Return one structured JSON review report.",
     ),
+    "review-adjudicator": Agent(
+        id="review-adjudicator", model_role="consultant",
+        definition_path=AGENT_DIR / "review-adjudicator.md", allowed_tools=(),
+        allowed_contexts=("review",),
+        response_format="Return one structured JSON report evaluating the disputed finding.",
+    ),
     "skill-reviewer": Agent(
         id="skill-reviewer", model_role="consultant",
         definition_path=AGENT_DIR / "skill-reviewer.md", allowed_tools=(),

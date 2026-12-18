@@ -41,7 +41,8 @@ def register(project: Path, review_id: str, names: set[str]) -> None:
 
 def validate(state: dict) -> None:
     """Check original responses, required approvals, repairs and spent calls."""
-    from pipeline.reviews import ReviewError, _text, validate_report
+    from pipeline.reviews import MAX_REVIEW_ATTEMPTS, ReviewError, _text, validate_report
+    from pipeline.review_disputes import AGENT, parse_counterevidence
 
     def require(condition, message):
         if not condition:
@@ -61,6 +62,35 @@ def validate(state: dict) -> None:
             require(isinstance(disputes, dict), 'disputes must be an object')
             minimum_calls += sum(len(dispute.get('adjudication_attempts', []))
                                  for dispute in disputes.values())
+            for finding_id, dispute in disputes.items():
+                adjudications = dispute.get('adjudication_attempts', [])
+                if dispute['status'] in {'dismissed', 'upheld'}:
+                    require(bool(adjudications), 'independent adjudication history is missing')
+                    decision = adjudications[-1]
+                    require(decision['status'] == 'report' and decision['verdict'] == dispute['status']
+                            and decision['agent'] != state['author']
+                            and dispute['adjudicator'] == decision['agent']
+                            and dispute['adjudication_evidence'] == decision['evidence'],
+                            'adjudication does not match its independent evidence')
+                if 'author_response' not in dispute:
+                    require(dispute.get('adjudicator') != AGENT
+                            and not any(attempt.get('agent') == AGENT for attempt in adjudications),
+                            'original author counterevidence is missing')
+                    continue
+                require(parse_counterevidence(dispute['author_response']) == {
+                    'finding_id': finding_id, 'evidence': dispute.get('counterevidence')},
+                    'counterevidence differs from its original response')
+                minimum_calls += 1
+                require(len(adjudications) <= MAX_REVIEW_ATTEMPTS, 'adjudicator retry limit exceeded')
+                if dispute['status'] in {'dismissed', 'upheld'}:
+                    report = validate_report(decision.get('response'))
+                    verdict = {'pass': 'dismissed', 'findings': 'upheld'}.get(report['verdict'])
+                    require(verdict == dispute['status']
+                            and validate_report(decision['evidence']) == report,
+                            'adjudication does not match its independent response')
+            if round_['status'] == 'disputed_resolved':
+                require(disputes and all(item['status'] == 'dismissed' for item in disputes.values()),
+                        'unresolved findings cannot open a clean round')
             if round_.get('external_decision'):
                 minimum_calls += 1
             reports = round_.get('reviewer_reports', {})
