@@ -67,17 +67,44 @@ complete checkpoint without another completion commit or project-learning run.
 
 The desktop backend also exposes `GET /api/models`. It combines the exact IDs
 registered by the active Pi profile (`PI_CODING_AGENT_DIR` or Pi's default
-profile), Ollama's installed tags and the configured role defaults. The
+profile), its configured Ollama inventories and the role defaults. Discovery
+uses the provider's `baseUrl` and any per-model endpoint/header exceptions;
+it never substitutes a different daemon when that configuration is unavailable.
+Pi listing disables extensions, matching the isolated compatibility calls. The
 `agent_roles` mapping exposes the registered model role of each agent so the
 desktop can display the same inheritance as the Python resolver. An entry
-reports origin, installation, Pi registration, validation and any preparation
-needed. Pi registration alone does not prove the model is installed or that it
-can use tools. `POST /api/models/check` with the session token and a JSON body
+reports origin, installation, availability, Pi registration, validation and any
+preparation needed. A direct `https://ollama.com/v1` inventory is advertised and
+available, not installed locally. Cloud tags in a daemon inventory remain
+installed proxy tags. Pi registration alone does not prove that the model is
+available or can use tools. `POST /api/models/check` with the session token and a JSON body
 such as `{"model":"qwen3:latest","provider":"ollama","tools":true}` runs
 an explicit compatibility check. Its native write test uses a temporary
 directory, and failure never selects another model. Credentials remain in the
 server's Pi/Ollama configuration. The most recent validation status is local
 runtime state under `factory/.runtime/model-validations.json`.
+
+`validation.status` distinguishes `unchecked`, `text_only`, `compatible`,
+`incompatible`, `stale` and `invalid` evidence. `validated` is true only for a
+current successful text and native write check. A text-only request can return
+`status: compatible` for its requested check, with `tools: null`; it does not
+certify tool use. The selector shows these distinctions. The write check does
+not establish shell compatibility or prove that a model can complete a project.
+Use the [local setup checks](ollama-local.md) and full evaluations for that.
+
+Evidence is bound to the selected profile, resolved credentials and the
+[Ollama inventory digest](https://docs.ollama.com/api/tags). Replacing weights,
+changing the profile or credentials, or losing the model revision requires a
+new check. A change detected during a check cannot approve the new state.
+Legacy evidence without those bindings is stale. Empty, malformed or partial
+evidence cannot establish compatibility, and a failed Pi turn cannot pass from
+a file it left behind.
+
+Inventory requests resolve literal and `$NAME`/`${NAME}` credentials and headers
+on the server; stored `auth.json` API keys remain literal. Stored credentials
+take precedence over the provider key. Shell credential commands, unsupported
+authentication types and unresolved profiles remain pending preparation; GET
+discovery never executes credential commands or follows HTTP redirects.
 
 Review policy is a separate run choice: `--review-policy normal` allows 20
 review calls and 60 active minutes; `--review-policy deep` allows 40 calls and

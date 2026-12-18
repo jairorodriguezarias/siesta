@@ -188,9 +188,19 @@ try {
   assert.equal(await page.locator("#snake-window").isVisible(), true);
   const modelCatalog = {
     models: [
-      { id: "local-test:latest", origin: "local", installed: true, pi_registered: true },
-      { id: "cloud-test:cloud", origin: "cloud", installed: true, pi_registered: true },
+      { id: "local-test:latest", origin: "local", installed: true, pi_registered: true,
+        validated: true, validation: { status: "compatible", text: true, tools: true } },
+      { id: "cloud-test:cloud", origin: "cloud", installed: true, pi_registered: true,
+        validated: false, validation: { status: "text_only", text: true, tools: null } },
       { id: "unprepared-test:latest", origin: "local", installed: false, pi_registered: true },
+      { id: "stale-test:latest", origin: "local", installed: true, pi_registered: true,
+        validated: false, validation: { status: "stale" } },
+      { id: "failed-test:latest", origin: "local", installed: true, pi_registered: true,
+        validated: false, validation: { status: "incompatible" } },
+      { id: "direct-cloud-test", origin: "cloud", installed: false, available: true,
+        pi_registered: true, preparation: null, validation: { status: "unchecked" } },
+      { id: "unknown-revision:latest", origin: "local", installed: true, available: true,
+        pi_registered: true, preparation: "Model installation identity is unavailable" },
     ],
     phases: ["interview", "specification", "planning", "implementation", "review", "verification"],
     agents: ["planner", "worker", "consultant", "quality-reviewer"],
@@ -228,6 +238,14 @@ try {
   assert.match(await browserModels.locator('#new-model-picker select[data-phase="interview"]').textContent(),
                /Local.*local-test:latest.*Cloud.*cloud-test:cloud/s);
   assert.equal(await browserModels.locator('#new-model-picker select[data-phase="interview"] option[value="unprepared-test:latest"]').evaluate((node) => node.disabled), true);
+  const choices = browserModels.locator('#new-model-picker select[data-phase="interview"]');
+  assert.match(await choices.locator('option[value="local-test:latest"]').textContent(), /text and write checked/i);
+  assert.match(await choices.locator('option[value="cloud-test:cloud"]').textContent(), /text only/i);
+  assert.match(await choices.locator('option[value="stale-test:latest"]').textContent(), /recheck needed/i);
+  assert.match(await choices.locator('option[value="failed-test:latest"]').textContent(), /check failed/i);
+  assert.equal(await choices.locator('option[value="direct-cloud-test"]').evaluate((node) => node.disabled), false);
+  assert.match(await choices.locator('option[value="direct-cloud-test"]').textContent(), /Cloud.*not checked/);
+  assert.equal(await choices.locator('option[value="unknown-revision:latest"]').evaluate((node) => node.disabled), true);
   await browserModels.locator("#project-name").fill("Routing test");
   await browserModels.locator("#idea").fill("A small model routing test");
   await browserModels.locator('#new-model-picker select[data-phase="interview"]').selectOption("local-test:latest");

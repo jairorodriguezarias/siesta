@@ -11,6 +11,14 @@ const primaryPhases = new Set([
   "interview", "specification", "planning", "implementation",
   "review", "verification",
 ]);
+const validationLabels = {
+  compatible: "text and write checked",
+  text_only: "text only checked",
+  incompatible: "check failed",
+  stale: "recheck needed",
+  invalid: "invalid check evidence",
+  unchecked: "not checked",
+};
 
 function option(value, label, disabled = false) {
   const node = document.createElement("option");
@@ -27,8 +35,11 @@ function modelSelect(catalog, inherited, selected = "") {
   let found = !selected;
   for (const model of catalog.models || []) {
     const label = `${model.origin === "cloud" ? "Cloud" : model.origin === "local" ? "Local" : "Unknown"} · ${model.id}`;
-    const ready = model.pi_registered && model.installed;
-    select.append(option(model.id, `${label}${ready ? "" : " · setup needed"}`, !ready && model.id !== selected));
+    const ready = model.pi_registered && (model.available ?? model.installed) && !model.preparation;
+    const status = ready
+      ? validationLabels[model.validation?.status] || validationLabels.unchecked
+      : "setup needed";
+    select.append(option(model.id, `${label} · ${status}`, !ready && model.id !== selected));
     if (model.id === selected) found = true;
   }
   if (!found) select.append(option(selected, `Saved · ${selected} · unavailable`));
