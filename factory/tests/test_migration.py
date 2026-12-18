@@ -76,7 +76,7 @@ class MigrationTest(unittest.TestCase):
 
     def test_stale_approval_does_not_satisfy_migration(self):
         issue = repository.read_plan(self.project)[1]
-        reviewers = ("integration-reviewer",)
+        reviewers = ("integration-reviewer", "quality-reviewer")
         config = issue_reviews._issue_review_configuration(
             self.project, 1, issue, reviewers)
         identity = hashlib.sha256(
@@ -93,10 +93,11 @@ class MigrationTest(unittest.TestCase):
         path.unlink()
         session = reviews.ReviewSession(self.project, path.stem)
         session.start_round(version, reviewers=reviewers)
-        attempt = session.begin_attempt(agent=reviewers[0], context={
-            "included": ["spec.md", "issues.md", "source.py"], "omitted": []})
-        session.finish_attempt(attempt, response=json.dumps({
-            "version": 1, "verdict": "pass", "summary": "Greeting verified", "findings": []}))
+        for reviewer in reviewers:
+            attempt = session.begin_attempt(agent=reviewer, context={
+                "included": ["spec.md", "issues.md", "source.py"], "omitted": []})
+            session.finish_attempt(attempt, response=json.dumps({
+                "version": 1, "verdict": "pass", "summary": "Greeting verified", "findings": []}))
         self.assertTrue(migration._approved_issue_review(self.project, 1))
         (self.project / "source.py").write_text("def greet():\n    return 'hello, world'\n")
         self.assertTrue(migration._approved_issue_review(self.project, 1))
@@ -117,7 +118,7 @@ class MigrationTest(unittest.TestCase):
             self.project, record, run_regression=suite,
             run_pi=invoke, gather_fn=gather)
         self.assertEqual(updated["status"], "complete")
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
         self.assertIn("Return a greeting", calls[0])
         self.assertEqual(repository.completed_issues(self.project), {1})
 

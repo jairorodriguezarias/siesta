@@ -20,13 +20,19 @@ _EXTENDED_REVIEW_RISK = re.compile(
 )
 
 
-def issue_review_level(body: str) -> str:
-    """Validate an issue's declared review level and sensitive change markers."""
+def issue_review_level(body: str, *, missing_level: str | None = 'standard') -> str:
+    """Validate a declaration, with an explicit policy for historical omissions.
+
+    New plans pass None to require a choice. Committed historical issues use
+    extended review when undeclared, preserving their immutable requirements.
+    """
     visible = text.without_fences(body)
     declarations = _REVIEW_DECLARATION.findall(visible)
     if len(declarations) > 1:
         raise ValueError("Issue may declare its review level only once")
-    level = declarations[0].strip().strip("*").strip().lower() if declarations else "standard"
+    if not declarations and missing_level is None:
+        raise ValueError('Issue must declare Review: standard or Review: extended')
+    level = declarations[0].strip().strip("*").strip().lower() if declarations else missing_level
     if level not in {"standard", "extended"}:
         raise ValueError("Issue review level must be 'standard' or 'extended'")
     if _EXTENDED_REVIEW_RISK.search(visible) and level != "extended":

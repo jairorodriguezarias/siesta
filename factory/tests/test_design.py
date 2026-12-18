@@ -28,7 +28,8 @@ class DesignGate(unittest.TestCase):
         (self.proj / 'spec.md').write_text(SPEC)
         (self.proj / 'issues.md').write_text(
             '## Issue #1: Timer\nR1: Print elapsed seconds.\n'
-            'Test strategy: Assert the printed value.\nDependencies: none.\n')
+            'Test strategy: Assert the printed value.\nDependencies: none.\n'
+            'Review: standard\n')
         subprocess.run(['git', '-C', str(self.proj), 'config', 'user.name', 'Design Test'],
                        check=True)
         subprocess.run(['git', '-C', str(self.proj), 'config', 'user.email',
@@ -277,7 +278,8 @@ class DesignGate(unittest.TestCase):
             self.assertEqual(run.call_count, 3)
             (self.proj / 'issues.md').write_text(
                 '## Issue #1: Timer\nR1: Print milliseconds.\n'
-                'Test strategy: Assert the printed value.\nDependencies: none.\n')
+                'Test strategy: Assert the printed value.\nDependencies: none.\n'
+                'Review: standard\n')
             design.review(self.proj, 'A timer')
             self.assertEqual(run.call_count, 6)
 
@@ -344,15 +346,15 @@ class DesignGate(unittest.TestCase):
     def test_plan_coverage_requires_each_requirement_and_test_strategy(self):
         good = ('## Issue #1: Timer\nR1: Print elapsed seconds.\n'
                 'Test strategy: Capture stdout and compare the value.\n'
-                'Dependencies: none.\n')
+                'Dependencies: none.\nReview: standard\n')
         design.validate_plan_coverage(SPEC, good)
         for plan in (
                 '## Issue #1: Timer\nTest strategy: Assert output.\n'
-                'Dependencies: none.\n',
+                'Dependencies: none.\nReview: standard\n',
                 '## Issue #1: Timer\nR1: Print elapsed seconds.\n'
-                'Dependencies: none.\n',
+                'Dependencies: none.\nReview: standard\n',
                 '## Issue #1: Timer\nR1: Print elapsed seconds.\n'
-                'Test strategy: \nDependencies: none.\n'):
+                'Test strategy: \nDependencies: none.\nReview: standard\n'):
             with self.subTest(plan=plan), self.assertRaises(ValueError):
                 design.validate_plan_coverage(SPEC, plan)
 
@@ -369,12 +371,17 @@ class DesignGate(unittest.TestCase):
 
     def test_plan_rejects_self_forward_and_missing_dependencies(self):
         cases = (
-            '## Issue #1: First\nR1\nTest strategy: assert output\nDependencies: #1\n',
-            '## Issue #1: First\nR1\nTest strategy: assert output\nDependencies: #2\n',
-            '## Issue #1: First\nR1\nTest strategy: assert output\n'
-            '## Issue #2: Second\nTest strategy: assert output\nDependencies: #9\n',
+            '## Issue #1: First\nR1\nTest strategy: assert output\nDependencies: #1\n'
+            'Review: standard\n',
+            '## Issue #1: First\nR1\nTest strategy: assert output\nDependencies: #2\n'
+            'Review: standard\n',
+            '## Issue #1: First\nR1\nTest strategy: assert output\nReview: standard\n'
+            '## Issue #2: Second\nTest strategy: assert output\nDependencies: #9\n'
+            'Review: standard\n',
             '## Issue #2: Second\nR1\nTest strategy: assert output\nDependencies: #1\n'
-            '## Issue #1: First\nTest strategy: assert output\nDependencies: none\n',
+            'Review: standard\n'
+            '## Issue #1: First\nTest strategy: assert output\nDependencies: none\n'
+            'Review: standard\n',
         )
         for plan in cases:
             with self.subTest(plan=plan), self.assertRaisesRegex(ValueError, 'depend'):
@@ -386,7 +393,7 @@ class DesignGate(unittest.TestCase):
         repaired_plan = (initial_plan + '\n## Issue #2: Test output\n'
                          'R1: Print elapsed seconds.\n'
                          'Test strategy: Capture and compare stdout.\n'
-                         'Dependencies: #1.\n')
+                         'Dependencies: #1.\nReview: standard\n')
         calls = []
 
         def fake_pi(role, body, user, **kwargs):

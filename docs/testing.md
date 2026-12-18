@@ -72,6 +72,14 @@ requires live model access. Backend HTTP/process tests run in the normal suite.
   partial dismissals, upheld findings, fresh normal/deep rounds and preserved
   budgets across interruptions. A CLI integration uses real Git/pytest and a
   controlled Pi executable to verify routing, completion order and resume.
+- Source manifests preserve content beyond line 500, report partial character
+  ranges, resist forged source headers and expand evidence only once. Issue
+  diffs exclude private/ignored files, symlinks and future issue descriptions;
+  effective context budgets invalidate cached approvals when changed.
+- New plans require an explicit review level; design repairs and iterations
+  enforce it while legacy revalidation preserves completed bodies and commits.
+  Specialists and document repairs receive committed completion IDs without
+  author history, and changed IDs invalidate cached design approval.
 
 When Pi and Node are installed, the native isolation test also exercises Pi's
 actual argument parser and resource loader with temporary sentinel files. It

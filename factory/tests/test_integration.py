@@ -77,8 +77,8 @@ case "$model" in
         esac ;;
       *"You are a project planner."*)
         case "$FAKE_PI_SCENARIO" in
-          repair_fails_forever_3) printf '# Issues\n\n## Issue #1: Add hello\nR1: Return a hello greeting.\nWrite hello.\nTest strategy: Assert the exact greeting.\nDependencies: none.\n\n## Issue #2: Add bye\nWrite bye.\nTest strategy: Assert the bye output.\nDependencies: #1.\n\n## Issue #3: Add more\nWrite more.\nTest strategy: Assert the additional output.\nDependencies: #2.\n' ;;
-          *) printf '# Issues\n\n## Issue #1: Add hello\nR1: Return a hello greeting.\nWrite hello.\nTest strategy: Assert the exact greeting.\nDependencies: none.\n\n## Issue #2: Add bye\nWrite bye.\nTest strategy: Assert the bye output.\nDependencies: #1.\n' ;;
+          repair_fails_forever_3) printf '# Issues\n\n## Issue #1: Add hello\nR1: Return a hello greeting.\nWrite hello.\nTest strategy: Assert the exact greeting.\nReview: standard\nDependencies: none.\n\n## Issue #2: Add bye\nWrite bye.\nTest strategy: Assert the bye output.\nReview: standard\nDependencies: #1.\n\n## Issue #3: Add more\nWrite more.\nTest strategy: Assert the additional output.\nReview: standard\nDependencies: #2.\n' ;;
+          *) printf '# Issues\n\n## Issue #1: Add hello\nR1: Return a hello greeting.\nWrite hello.\nTest strategy: Assert the exact greeting.\nReview: standard\nDependencies: none.\n\n## Issue #2: Add bye\nWrite bye.\nTest strategy: Assert the bye output.\nReview: standard\nDependencies: #1.\n' ;;
         esac ;;
       *"Close out the interview now"*)
         # #45: autonomous close-out after the human left mid-interview
@@ -767,7 +767,7 @@ class PipelineRun(unittest.TestCase):
             with (proj / "issues.md").open("a") as stream:
                 stream.write("\n## Issue #3: Add more\nWrite more.\n"
                              "Test strategy: Assert the additional output.\n"
-                             "Dependencies: #2.\n")
+                             "Review: standard\nDependencies: #2.\n")
             Graph(graph_path).node("issue", "Issue #3: Add more", "Write more")
         (proj / "pyproject.toml").write_text("[project]\nname = 'stub'\n")
         tests = proj / "tests"
@@ -917,7 +917,11 @@ class PipelineRun(unittest.TestCase):
         # both specialists and the proxy must approve that new context.
         self.assertEqual(self.log_count("Agent identity: integration-reviewer"), 1)
         self.assertEqual(self.log_count("Agent identity: quality-reviewer"), 1)
-        self.assertEqual(self.log_count("consultant-model"), 5)
+        # Completed IDs also changed since the pre-implementation design review.
+        for reviewer in ("design-comprehension-reviewer", "design-simplicity-reviewer",
+                         "design-readiness-reviewer"):
+            self.assertEqual(self.log_count("Agent identity: " + reviewer), 1)
+        self.assertEqual(self.log_count("consultant-model"), 8)
         self.assertIn("0 blocked", result.stdout)
         self.assertEqual((self.proj() / ".pipeline-checkpoint").read_text().strip(),
                          "complete")

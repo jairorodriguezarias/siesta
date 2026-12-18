@@ -99,6 +99,12 @@ code defects and quality. Each receives the approved contracts, source, test
 results and an included/omitted context manifest. They do not receive author
 history or informal justifications, and Pi tools are disabled for both.
 
+Source manifests come from the actual file reads and identify omitted files or
+decoded character ranges. Files have no separate line-count cutoff. Context
+expansion must provide additional source or diff evidence and uses the same
+single retry as a failed reviewer. The effective context budget is part of the
+approval configuration; old approvals with incomplete manifests are revalidated.
+
 Both specialists must return valid passing reports before the human-proxy can
 approve. The proxy receives both reports plus intent and recorded decisions.
 Proxy rejection becomes a repairable finding. A repair must preserve the
@@ -111,9 +117,9 @@ configuration: reviewer and repair routes, definitions, permissions, policy,
 pinned skills, proxy intent/decisions and the Definition of Done. Review calls
 recheck that binding after each specialist and proxy response. Changes during
 review block approval and preserve the changed files.
-The review gate reuses approval only when both fingerprints match. The CLI's
-separate completed-phase checkpoint still needs configuration revalidation when
-agent definitions change; this remains an open I04/I17 audit item. Test results,
+The review gate and active CLI checkpoints reuse approval only when both
+fingerprints and the original evidence remain valid. Finished projects preserve
+their recorded verdict unless explicitly reopened. Test results,
 including a failing regression log, are shown to the specialists; final
 verification still determines whether delivery is verified or `UNVERIFIED`.
 
@@ -127,14 +133,18 @@ issues identified in the committed ledger. Later issue descriptions, worker outp
 history are excluded. A finding repair stays uncommitted until the issue is
 approved; a rejected issue is archived and restored to its committed base.
 
-Issue bodies may declare `Review: standard` or `Review: extended`. Standard
-review requires the integration reviewer. Authentication or authorization,
+New and pending issue bodies must declare `Review: standard` or `Review: extended`.
+Standard review requires the integration reviewer. Authentication or authorization,
 migrations, and public APIs or interfaces require the extended declaration;
 design validation rejects a sensitive issue marked standard. Extended review
 also requires the independent quality reviewer. Both modes use the project's
 chosen bounded policy and rerun the product regression suite after each repair. Issue
 review approval is bound to the active issue, committed base, product content,
 reviewer/repair definitions and permissions, pinned skills, policy and model routes.
+Historical completed issues without a declaration receive both specialists
+during revalidation, preserving their immutable bodies and completion records.
+Diff context applies the same privacy exclusions as source collection, including
+ignored paths and old or new symlinks; the complete issue plan is excluded.
 The final specialist review runs only after all implementation issues have
 completed. A blocked issue remains unverified and is retried on resume;
 reviewers are not asked to approve its recovered, incomplete product tree.
@@ -175,14 +185,19 @@ old approvals. Historical active time without call metrics remains unknown.
 
 Before implementation, three tool-free agents independently check
 comprehension, simplicity and implementation readiness against the approved
-intent, specification and issue plan. Python also requires every acceptance ID
-to appear in an issue with a nonempty `Test strategy:` line, and checks that
+intent, specification, issue plan and committed completed-issue IDs. The IDs
+identify immutable historical issues without exposing author history. Python
+also requires every acceptance ID to appear in an issue with a nonempty
+`Test strategy:` line, and checks that
 dependencies refer only to earlier issues that exist. Sensitive issues must
-declare extended review.
+declare extended review. The readiness reviewer checks the declared level
+against actual behavior, including public CLI interfaces. It also checks that
+structural requirements have a strategy for passing test evidence; manual
+inspection alone cannot satisfy the final requirement gate.
 
 Blocking findings may invoke the planner with only the approved intent, current
-documents and findings. It can return complete replacement documents, but
-Python rejects changed acceptance criteria, invalid coverage or dependencies,
+documents, completed-issue IDs and findings. It can return complete replacement
+documents, but Python rejects changed acceptance criteria, invalid coverage or dependencies,
 and edits to completed issue bodies. A valid revision is recorded, written and
 committed before the three reviewers run again. Reports use the common strict
 schema: each finding identifies severity, target, evidence and a requested fix.
@@ -202,7 +217,7 @@ beside it. A validated proposal records complete before/after documents and its
 base commit before Python writes anything. Resume can finish checks after an
 interrupted commit without committing again. Unknown document changes are
 preserved and block recovery. Approval is tied to document bytes, agent
-definitions, instructions, policy and selected routes.
+definitions, instructions, policy, selected routes and committed completed-issue IDs.
 
 Legacy design records are archived and revalidated with structured reports.
 Previously spent rounds, repairs and reviewer attempts remain consumed; an

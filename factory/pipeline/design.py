@@ -15,7 +15,9 @@ DESIGN_REVIEWERS = (
     ("design-simplicity-reviewer",
      "Check for unsupported scope, unnecessary dependencies, infrastructure or complexity."),
     ("design-readiness-reviewer",
-     "Check requirement coverage, explicit test strategies and feasible issue dependencies."),
+     "Check requirement coverage, feasible test strategies and issue dependencies. "
+     "Validate each pending issue's explicit standard/extended review choice against its "
+     "actual authentication/authorization, migration and public interface changes."),
 )
 
 
@@ -41,7 +43,8 @@ def requirements(spec: str) -> dict[str, str]:
     return result
 
 
-def validate_plan_coverage(spec: str, plan: str) -> dict[int, str]:
+def validate_plan_coverage(spec: str, plan: str, *,
+                           completed: set[int] | None = None) -> dict[int, str]:
     """Require each acceptance ID to map to an issue with a concrete test strategy."""
     criteria = requirements(spec)
     issues = repository.parse_plan(plan)
@@ -75,7 +78,8 @@ def validate_plan_coverage(spec: str, plan: str) -> dict[int, str]:
                 if (dependency not in issue_numbers or dependency >= number
                         or issue_order[dependency] >= issue_order[number]):
                     raise ValueError(f"Issue #{number} has an impossible dependency on #{dependency}")
-        repository.issue_review_level(body)
+        repository.issue_review_level(body, missing_level=(
+            'extended' if number in (completed or ()) else None))
     return issues
 
 
@@ -123,6 +127,7 @@ def _fingerprint(intent: str, spec: str, plan: str, proj: Path) -> str:
         "limits": reviews.POLICIES[policy_name],
         "budget": reviews.BUDGETS[policy_name],
         "instructions": [design_session.DIRECTIVE, design_session.REVIEW_INSTRUCTION,
+                         design_session.COMPLETED_INSTRUCTION,
                          design_session.REPAIR_INSTRUCTION, design_session.REPAIR_DIRECTIVE],
         "manifest": design_session.MANIFEST,
         "reviewers": DESIGN_REVIEWERS,
@@ -131,7 +136,8 @@ def _fingerprint(intent: str, spec: str, plan: str, proj: Path) -> str:
         "repair_schema": ["version", "summary", "spec", "plan"],
         "scope_rule": "acceptance criteria and completed issue bodies are immutable",
     }
-    inputs = json.dumps([intent, spec, plan, routes, definitions, policy], sort_keys=True)
+    inputs = json.dumps([intent, spec, plan, routes, definitions, policy,
+                         sorted(repository.completed_issues(proj))], sort_keys=True)
     return hashlib.sha256(inputs.encode()).hexdigest()
 
 
@@ -177,9 +183,9 @@ def _validate_repair(proj: Path, spec_before: str, plan_before: str,
         raise ValueError("Design repair document exceeds the size limit")
     if requirements(spec_after) != requirements(spec_before):
         raise ValueError("Design repair changed acceptance criteria and may have changed scope")
-    candidate_issues = validate_plan_coverage(spec_after, plan_after)
-    original_issues = repository.parse_plan(plan_before)
     completed = repository.completed_issues(proj)
+    candidate_issues = validate_plan_coverage(spec_after, plan_after, completed=completed)
+    original_issues = repository.parse_plan(plan_before)
     for number in completed:
         if (number not in candidate_issues
                 or repository.issue_digest(candidate_issues[number]) !=

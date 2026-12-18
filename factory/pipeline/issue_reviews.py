@@ -213,7 +213,8 @@ def review_issue(proj: Path, number: int, issue: str, base_head: str, *,
                  run_pi, run_regression, gather_fn=gather, repair_skills=(),
                  worker_thinking="off") -> bool:
     """Review one issue before its completion claim; repairs stay uncommitted."""
-    level = repository.issue_review_level(issue)
+    level = repository.issue_review_level(issue, missing_level=(
+        'extended' if number in repository.completed_issues(proj) else 'standard'))
     reviewers = ("integration-reviewer", "quality-reviewer") if level == "extended" \
         else ("integration-reviewer",)
     if (proj / ".siesta").is_symlink():

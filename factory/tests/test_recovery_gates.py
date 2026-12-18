@@ -209,7 +209,7 @@ class RecoveryGates(unittest.TestCase):
         (self.proj / "spec.md").write_text("# Spec\nBuild answer() returning 42 in Python.\n\n## Acceptance criteria\n- R1: Return 42.\n")
         (self.proj / "issues.md").write_text(
             "## Issue #1: Implement answer\nR1: Return 42.\nReturn 42 with tests.\n"
-            "Test strategy: Assert answer() returns 42.\nDependencies: none.\n")
+            "Test strategy: Assert answer() returns 42.\nReview: standard\nDependencies: none.\n")
         (self.proj / "requirements.txt").write_text("# Standard library only\n")
         (self.proj / "answer.py").write_text("def answer():\n    return 0\n")
         (self.proj / "tests").mkdir()
@@ -330,7 +330,7 @@ class RecoveryGates(unittest.TestCase):
         self.seed()
         with (self.proj / "issues.md").open("a") as stream:
             stream.write("\n## Issue #2: Extend answer\nAdd another behavior with tests.\n"
-                         "Test strategy: Assert the new behavior.\nDependencies: #1.\n")
+                         "Test strategy: Assert the new behavior.\nReview: standard\nDependencies: #1.\n")
         self.git("add", "issues.md")
         self.git("commit", "-qm", "Add downstream issue")
         result = self.run_pipeline("issue_review_repair_regresses")
@@ -426,7 +426,7 @@ class RecoveryGates(unittest.TestCase):
         self.seed(pending=False)
         with (self.proj / "issues.md").open("a") as stream:
             stream.write("\n## Issue #2: Extend answer\nAdd another behavior with tests.\n"
-                         "Test strategy: Assert the new behavior.\nDependencies: #1.\n")
+                         "Test strategy: Assert the new behavior.\nReview: standard\nDependencies: #1.\n")
         (self.proj / "tests/test_repaired.py").write_text(
             "from answer import answer\n\ndef test_repaired():\n    assert answer() == 42\n")
         self.git("add", "-A")
@@ -456,7 +456,7 @@ class RecoveryGates(unittest.TestCase):
         self.seed(pending=False)
         with (self.proj / "issues.md").open("a") as stream:
             stream.write("\n## Issue #2: Extend answer\nAdd another behavior with tests.\n"
-                         "Test strategy: Assert the new behavior.\nDependencies: #1.\n")
+                         "Test strategy: Assert the new behavior.\nReview: standard\nDependencies: #1.\n")
         (self.proj / "tests/test_repaired.py").write_text(
             "from answer import answer\n\ndef test_repaired():\n    assert answer() == 42\n")
         self.git("add", "-A")
@@ -486,7 +486,7 @@ class RecoveryGates(unittest.TestCase):
     def test_resume_retries_pending_issue_from_every_later_checkpoint(self):
         self.seed(pending=False)
         issue = ("\n## Issue #2: Finish answer\nReturn 42 and add its regression test.\n"
-                 "Test strategy: Assert answer() returns 42.\nDependencies: #1.\n")
+                 "Test strategy: Assert answer() returns 42.\nReview: standard\nDependencies: #1.\n")
         with (self.proj / "issues.md").open("a") as stream:
             stream.write(issue)
         self.kb.node("issue", "Issue #2: Finish answer", issue)
@@ -507,7 +507,7 @@ class RecoveryGates(unittest.TestCase):
                 self.assertTrue(executions)
                 self.assertTrue(all(call["prompt"].rstrip().endswith(
                     ": Finish answer\nReturn 42 and add its regression test.\n"
-                    "Test strategy: Assert answer() returns 42.\nDependencies: #1.")
+                    "Test strategy: Assert answer() returns 42.\nReview: standard\nDependencies: #1.")
                                     for call in executions), executions)
                 self.assertFalse(self.calls("unexpected_planner"))
                 self.assertTrue(self.calls("review"), "changed product requires a new review")

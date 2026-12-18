@@ -77,12 +77,18 @@ Workers and review fixes cannot rewrite either `spec.md` or `issues.md`.
 - Specs define acceptance bullets `- R1: ...` with unique IDs; legacy acceptance
   bullets receive stable IDs in document order. Design review uses three fresh,
   tool-free calls with no KB or authoring conversation. Approval is bound to
-  the exact intent, specification, plan and consultant routing.
+  the exact intent, specification, plan, committed completed-issue IDs and routing.
+  Those IDs also reach specialists and document repairs without author history.
+  Pending issues must declare `Review: standard` or `Review: extended`; completed
+  historical issues with no declaration receive extended revalidation unchanged.
 - Isolated calls disable context-file, skill, extension and prompt-template
   discovery, project approval and session persistence. Explicit system/append
   prompts also suppress implicit `SYSTEM.md` and `APPEND_SYSTEM.md` loading.
 - Final review needs passing integration and quality reports plus explicit proxy
   approval. Fixes run with write tools, are committed, and receive a fresh review.
+- Source manifests report actual included/omitted files and character ranges.
+  Issue diffs exclude private/ignored paths, symlinks and the full issue plan.
+  Expansion must add evidence; effective context budgets are bound to approval.
 - Review repairs may return one `REVIEW_COUNTEREVIDENCE:` JSON object with
   `finding_id` and `evidence`, without product edits. The isolated, tool-free
   `review-adjudicator` evaluates it against contracts, code and tests. Claims

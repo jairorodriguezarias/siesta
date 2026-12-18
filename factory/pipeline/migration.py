@@ -31,7 +31,7 @@ def _approved_issue_review(project: Path, number: int) -> bool:
     if not folder.is_dir() or folder.is_symlink():
         return False
     issue = repository.read_plan(project)[number]
-    level = repository.issue_review_level(issue)
+    level = repository.issue_review_level(issue, missing_level='extended')
     reviewers = ("integration-reviewer", "quality-reviewer") if level == "extended" \
         else ("integration-reviewer",)
     base = _issue_base(project, number)

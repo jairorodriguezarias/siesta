@@ -10,9 +10,9 @@ activo: hay discrepancias entre el contrato común y sus consumidores.
 |---|---|---|
 | I01 | `agents.py`, `pi.py`, `test_agents.py`, `test_native_isolation.py` | Cotejo de aceptación completo: definición cargada por llamada, permisos Python, errores explícitos y aislamiento nativo. |
 | I02 | `model_selection.py`, `model_revisions.py`, CLI, tests de selección y transacciones | Precedencia, rutas por fase/agente, snapshot por llamada, persistencia e independencia entre proyectos cotejados. Cotejo completo respaldado por la suite de 546 tests de este incremento. |
-| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Cotejo de límites y consumidores respaldado por 167 tests; queda corregir el contexto recortado sin declaración. |
-| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Evidencia y binding cotejados; el contexto fuente aún omite silenciosamente líneas posteriores a 500. |
-| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Recuperación y reanudación cotejadas; faltan declaración obligatoria de revisión en planes nuevos y contexto sin recortes ocultos. |
+| I03 | `reviews.py`, `review_evidence.py`, `review_disputes.py`, pruebas de política/evidencia | Límites y consumidores cotejados; corregidos los recortes ocultos y la ampliación de contexto. Validación del incremento registrada al final; cierre global aún abierto. |
+| I04 | Revisión final en `phases.py`, pruebas de recuperación/binding/checkpoint | Evidencia y binding cotejados; fuente completa dentro del presupuesto y manifiestos de fragmentos reales, con invalidación por cambios de presupuesto. |
+| I05 | `issue_reviews.py`, pruebas de recuperación/binding/disputas/tiempo | Corregidos declaración obligatoria, compatibilidad histórica y contexto sin recortes ocultos; pruebas independientes de planes, migración y privacidad del diff. |
 | I06 | `intent_review.py`, tests de intención, política, entrevista e integración | Cotejo completo: revisión nueva tras corregir, política profunda, presupuestos y migración conservadora. Suite integral actual de 574 tests aprobada; ver criterios y límites más abajo. |
 | I07 | `design.py`, `design_session.py`, `test_design.py` | Integrada con el motor común: política profunda, hallazgos estructurados, presupuestos y migración conservadora. Sigue pendiente el cotejo final junto a sus dependencias. |
 | I08 | `skill_versions.py`, `learn.py`, `test_skill_versions.py`, `test_skill_context.py`, `test_learn.py` | Cotejo completo: propuestas separadas, contenido anterior/candidato y evidencia; snapshots por proyecto usados realmente por Pi y conservados al reanudar; namespace limitado a fábrica. |
@@ -754,10 +754,67 @@ Verificación del incremento:
 ## Siguientes pasos de cierre
 
 1. Cotejar I03–I05 e I16 con los consumidores actuales del mecanismo común.
-2. Corregir declaración de revisión y recortes de contexto; completar I07.
+2. Completar I07 y evaluar con modelos reales la estrategia de evidencia estructural y las nuevas instrucciones de preparación.
 3. Corregir la comprobación literal restante de I11 y el recuento anidado de
    I17; revisar la estrategia de evidencia de requisitos estructurales.
 4. Contrastar el resto de criterios de I01–I17 con fuentes y pruebas actuales;
    actualizar la documentación que describa comportamientos antiguos.
 5. Ejecutar la validación integral y las evaluaciones reales aplicables,
    dejando explícitos los casos no ejecutados y sus limitaciones.
+
+
+## Incremento: contexto verificable y revisión explícita de cada issue
+
+La fuente ya no pierde silenciosamente líneas posteriores a 500. El colector
+produce el manifiesto a partir de lecturas reales, con rangos de caracteres
+incluidos y omitidos cuando se agota el presupuesto. Un encabezado escrito por
+el producto no puede inventar una entrada del manifiesto. La ampliación exige
+material adicional y se incluye una sola vez en el prompt.
+
+El diff de revisión tampoco se corta silenciosamente a las 300 líneas. Aplica
+las exclusiones de privacidad a archivos actuales y eliminados, incluidos
+archivos ignorados aunque estuvieran versionados, enlaces simbólicos antiguos
+y nuevos y el plan completo de issues. Mantiene cambios de producto y usa
+pathspecs literales. El protocolo de aprobación pasa a versión 3 y vincula el
+presupuesto efectivo de cada consumidor; las aprobaciones anteriores requieren
+revalidación.
+
+Los planes pendientes y las iteraciones deben declarar `Review: standard` o
+`Review: extended`. El especialista de preparación juzga esa decisión por el
+comportamiento solicitado, incluidas interfaces CLI públicas, y exige una
+estrategia de pruebas para requisitos estructurales. La reparación documental
+puede añadir declaraciones dentro de la intención aprobada. Las issues ya
+completadas sin declaración reciben ambos especialistas durante la migración,
+sin reescribir sus cuerpos ni duplicar commits o nodos de finalización.
+
+Todos los especialistas de diseño y el reparador reciben los IDs completados
+del ledger comprometido, sin explicaciones del autor. Esos IDs constan en el
+manifiesto y en el fingerprint: cambiar el conjunto invalida una aprobación
+anterior incluso si los documentos no cambian.
+
+La revisión independiente aprobó el diff y ejecutó 35 pruebas focales. La
+batería conjunta de contexto, planes, diseño y reintentos pasó sus 71 pruebas
+(2.806 s). Las regresiones nuevas se reprodujeron antes de corregir producción.
+La primera suite integral encontró cuatro subcasos de recuperación con un
+literal de fixture desactualizado; se añadió la declaración también al prompt
+esperado, manteniendo la comparación exacta y la comprobación de finalización.
+
+No se ejecutaron nuevas llamadas de modelo reales en este incremento. La
+preparación de estrategias estructurales requiere todavía la evaluación
+integral registrada como pendiente en I07/I17. I11, I16 y el cierre global
+conservan sus pendientes; este push no declara terminadas las 17 issues.
+
+
+Verificación final del incremento (2026-12-18):
+
+- Suite integral: 893 tests en 230.295 s; 892 aprobados y un fallo de expectativa
+  de llamadas en `test_resume_skips_completed_issues`. La producción final ya
+  incluía el nuevo fingerprint y generó las tres revisiones de diseño esperadas
+  al cambiar los IDs completados. Se corrigió únicamente esa prueba: exige ocho
+  llamadas totales y una por cada especialista de diseño, conservando la
+  prohibición de volver a ejecutar issues completadas. Su repetición pasó
+  (1 test, 2.688 s); el código de producción no cambió después de la suite.
+- Snake: 5/5. Navegador: aprobado sin errores, incluyendo KB, nombres,
+  edición/eliminación de proyectos, parada, entrevista, rutas, reanudación y móvil.
+- `bash -n factory/bin/siesta.sh`, `git diff --check` y revisión independiente:
+  aprobados.

@@ -18,7 +18,8 @@ class DesignRetryProtocol(unittest.TestCase):
         self.intent = 'A timer that prints elapsed seconds.'
         self.spec = '# Timer\n\n## Acceptance criteria\n- R1: Print elapsed seconds.\n'
         self.plan = ('## Issue #1: Timer\nR1: Print elapsed seconds.\n'
-                     'Test strategy: Assert the printed value.\nDependencies: none.\n')
+                     'Test strategy: Assert the printed value.\nDependencies: none.\n'
+                     'Review: standard\n')
         subprocess.run(['git', 'init', '-q', str(self.project)], check=True)
         subprocess.run(['git', '-C', str(self.project), 'config', 'user.name',
                         'Design Retry Test'], check=True)

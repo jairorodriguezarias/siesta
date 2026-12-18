@@ -27,10 +27,13 @@ flowchart TD
 ## Context boundaries
 
 The planner and worker receive relevant recorded context. Design reviewers
-receive only the original intent, spec and plan. Evidence reviewers receive
-acceptance criteria, selected source and passing test IDs. These calls disable
+receive the original intent, spec, plan and committed completed-issue IDs.
+Evidence reviewers receive acceptance criteria, selected source and passing
+test IDs. These calls disable
 Pi sessions, context files and implicit extension/skill/template loading, with
-tools disabled. They do not receive the authoring conversation or KB.
+tools disabled. They do not receive the authoring conversation or KB history.
+Source and diff manifests identify actual included and omitted fragments;
+private and ignored files remain excluded from both channels.
 
 At interview closeout, the tool-free intent critic compares the original
 request and explicit human answers with the candidate intent. It can correct
@@ -43,13 +46,16 @@ deep policy requires two clean rounds on the same version before specification.
 Design review has three independent lenses: comprehension, simplicity and
 implementation readiness. Python also requires every acceptance ID to map to
 an issue with a test strategy and rejects forward, missing or self-dependencies.
+Pending issues require an explicit review level. Historical completed bodies
+stay unchanged; missing declarations receive extended revalidation.
 Blocking findings can trigger up to two planner-proposed document repairs. Python
 keeps acceptance criteria and completed issue bodies fixed, validates and
 commits each repair, then reruns all three reviews. `design_session.py` runs
 these calls through the common persisted review engine, including the deep
 policy's two clean rounds and call/time budgets. Approval is cached against
-exact document contents, agent definitions, review instructions, policy and
-model routes. Legacy attempts remain consumed during structured revalidation.
+exact document contents, agent definitions, review instructions, policy,
+model routes and committed completion IDs. Legacy attempts remain consumed during
+structured revalidation.
 
 Review is a model judgment. It can miss defects or raise a mistaken finding.
 Only Python can declare the mechanical suite successful. Evidence review adds

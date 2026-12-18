@@ -115,7 +115,7 @@ def _plan(proj: Path, context: str, spec: str, first: int) -> str:
             issues = repository.parse_plan(doc or '')
             if list(issues) == list(range(first, first + len(issues))):
                 for body in issues.values():
-                    repository.issue_review_level(body)
+                    repository.issue_review_level(body, missing_level=None)
                 return doc
         except (RuntimeError, ValueError):
             pass

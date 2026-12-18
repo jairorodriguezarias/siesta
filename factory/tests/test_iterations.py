@@ -22,7 +22,7 @@ class IterationRuns(unittest.TestCase):
         answer("iteration_spec", "# Double answer specification\\nAdd double_answer() returning twice answer(), with tests.\\n\\n## Acceptance criteria\\n- R2: Double answer returns 84.")
     answer("iteration_plan", "## Issue #2: Double answer\\nR2: Double answer returns 84.\\n"
            "Add double_answer returning 84 and test it.\\n"
-           "Test strategy: Assert double_answer() returns 84.\\nDependencies: #1.")''')
+           "Test strategy: Assert double_answer() returns 84.\\nReview: standard\\nDependencies: #1.")''')
         stub = stub.replace(
             'implement()\nanswer("execute",',
             '''if "Double answer" in prompt.rsplit("\\n\\n", 1)[-1]:

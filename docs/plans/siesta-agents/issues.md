@@ -81,8 +81,9 @@ reanudación y aislamiento entre proyectos.
 
 Auditoría actual: la contraevidencia ya se invoca desde las revisiones de código,
 con adjudicación independiente y nueva revisión. Las interrupciones gestionables
-de especialistas y proxy conservan su tiempo activo. Sigue pendiente el cotejo
-completo de consumidores.
+de especialistas y proxy conservan su tiempo activo. Los manifiestos ya declaran
+fragmentos omitidos y la ampliación debe aportar evidencia adicional. Sigue
+pendiente el cierre integral de consumidores.
 Ver [auditoría de cierre](completion-audit.md).
 
 Implementar informes estructurados, validación de resultados, seguimiento de
@@ -125,7 +126,8 @@ agotamiento de intentos y conservación de límites al reanudar.
 **Dependencias:** #3.
 
 Auditoría actual: revisión y checkpoint CLI validan contenido, configuración e
-informes originales. Falta completar el cotejo integral de aceptación.
+informes originales. Corregidos los recortes ocultos de fuente y el vínculo con
+el presupuesto efectivo de contexto. Falta completar el cotejo integral de aceptación.
 Ver [auditoría de cierre](completion-audit.md).
 
 Incorporar un revisor de integración y requisitos y otro de calidad del código.
@@ -180,8 +182,10 @@ cambios posteriores a una aprobación.
 **Estado:** In progress
 **Dependencias:** #3–#4.
 
-Auditoría actual: evidencia, mutaciones y disputas de código cubiertas; sigue
-abierto el cotejo completo de recuperación y tiempo activo.
+Auditoría actual: evidencia, mutaciones, disputas, recuperación y tiempo activo
+cotejados. Los planes pendientes exigen declaración de revisión; la migración
+conserva cuerpos históricos y aplica revisión extendida si falta. El diff ya
+respeta privacidad y el manifiesto declara fragmentos omitidos. Cierre integral abierto.
 Ver [auditoría de cierre](completion-audit.md).
 
 Introducir revisión independiente después de los tests y antes del registro de
