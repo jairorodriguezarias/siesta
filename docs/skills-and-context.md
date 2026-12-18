@@ -59,9 +59,10 @@ can use the KB CLI to retrieve a specific node's detail. This is explicit lookup
 not semantic retrieval. Project summaries currently have no relevance ranking or
 shared token budget.
 
-`gather()` includes up to 500 lines per source file and about 120,000 characters
-in total, marking truncation. It excludes ignored files, dependency trees and
-selected private paths. This filters prompt content; it does not sandbox a
+`gather()` includes source within a 120,000-character budget, marking truncation
+and recording actual included/omitted files or character ranges in review
+manifests. It has no separate line-count cutoff. It excludes ignored files,
+dependency trees and selected private paths. This filters prompt content; it does not sandbox a
 worker's file tools. Skills, documents, KB records and tool results consume
 additional context. Pi's declared context window must match the model's actual
 served capacity; the advisory Ollama probe does not guarantee that every prompt
@@ -72,7 +73,8 @@ fits, especially with custom profiles or cloud routes.
 Design comprehension/simplicity/readiness and requirement-evidence audits use
 fresh tool-free Pi calls. They disable sessions, implicit context files, extensions,
 skills and prompt templates, and supply explicit system prompts. Design readers
-receive intent, specification and plan; requirement readers receive criteria,
+receive intent, specification, plan and committed completed-issue IDs;
+requirement readers receive criteria,
 passing test IDs and selected source. They do not receive author conversation or
 KB history. `isolated=True` rejects explicit skills too.
 

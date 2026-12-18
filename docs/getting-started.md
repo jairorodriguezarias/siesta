@@ -60,7 +60,8 @@ type `auto` to delegate the remaining decisions. For a detailed request:
 ```
 
 The specification records acceptance bullets such as `- R1: Print the sum of
-two integers.` Two independent readers review the intent, spec and plan before
+two integers.` Three independent readers review the intent, spec, plan and
+committed completed-issue IDs before
 implementation. After implementation, Python reruns tests and the evidence
 reviewer checks each criterion against real passing test IDs and source.
 

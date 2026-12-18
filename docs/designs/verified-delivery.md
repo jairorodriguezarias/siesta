@@ -2,6 +2,11 @@
 
 Status: implemented
 
+This records the verified-delivery increment. The later
+[agents and model-selection plan](../plans/siesta-agents/plan.md) extends its
+scope, including the desktop; see [architecture](../architecture.md) for the
+current complete system.
+
 Siesta should reject unclear designs before spending time on implementation,
 and show which requirements have evidence when a run finishes. Keep the Python
 orchestrator, explicit model routing and existing recovery protocol.
@@ -11,7 +16,7 @@ orchestrator, explicit model routing and existing recovery protocol.
 | Capability | Acceptance | Depends on |
 | --- | --- | --- |
 | Process reliability | Preserve failed output, drain both pipes, enforce the deadline and reap Pi before interpreting its exit status | — |
-| Independent design review | Two fresh, tool-free reviews see only intent, spec and plan; either rejection blocks implementation | Process reliability |
+| Independent design review | Three fresh, tool-free reviews see intent, spec, plan and committed completed-issue IDs; unresolved findings block implementation | Process reliability |
 | Requirement evidence | Stable acceptance IDs map to existing tests and source; missing evidence, drift or failed mechanical tests veto completion | Design review |
 | Reproducible evaluation | Small real-model cases record outcomes, elapsed time, calls and available usage/cost without invented measurements | Requirement evidence |
 | Repository presentation | Clear README, original SVG artwork, linked guides, contribution instructions and offline CI | All |

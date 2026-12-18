@@ -120,6 +120,14 @@ checks, resume behavior and a hash of the tested pipeline sources. Console
 logs and projects remain beside it. The harness is noninteractive, so its
 human-intervention count is zero. Timeouts fail the case and stop its processes.
 
+Call counts combine the root Pi log with native metrics retained in skill
+validation sessions before their temporary workspaces are removed. They count
+each invocation once, including failures, rather than adding reserved review
+budgets. Legacy or interrupted validation attempts without metrics make the
+total unknown; `model_call_accounting` reports measured root/nested counts and
+unmeasured attempts separately. Resume checks both sources for new calls or
+changed evidence. Tokens and cost remain unknown.
+
 For local, cloud or mixed profiles, pass a role configuration JSON with
 `--models-config PATH` and optional phase/agent overrides with
 `--model-selection PATH`. Both files are copied into each isolated case, and
@@ -154,6 +162,15 @@ all fields must match one successful event. Failed events remain recorded with
 `is_error: true` and cannot satisfy a success assertion. These checks prove
 recorded execution; textual command/result matches do not prove product
 correctness. Keep independent filesystem, CLI and pytest checks for that.
+
+`worker_handoff` accepts `consult`, `approval` or `implementation`. Consultations
+require unique nonempty `CONSULT`, `CONTEXT` and `CODE` fields; approval requests
+require `PROXY_REQUEST` and `CONTEXT`. Text must follow each marker on its line.
+Fenced examples do not fill fields or create contradictory signals. The
+implementation mode rejects unresolved handoffs and explicit failure markers;
+execution assertions still provide its evidence. `read_only_execution` permits
+only native read/grep/find/ls records, rejecting even unsuccessful write, edit
+or shell attempts. Scenario prompts state that restriction explicitly.
 
 Learner suites support `learning_proposal` with `skill`, `content` and a
 non-empty `evidence` reference list. A controlled-edit prompt supplies the prior

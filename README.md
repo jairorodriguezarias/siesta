@@ -69,8 +69,9 @@ flowchart LR
     E --> F[Requirement evidence]
 ```
 
-**Review before implementation.** Two fresh readers check clarity and readiness
-using only the intent, specification and plan. A rejected design stops the run
+**Review before implementation.** Three fresh readers check comprehension, simplicity and readiness
+using the intent, specification, plan and committed completed-issue IDs.
+A rejected design stops the run
 with findings you can act on.
 
 **Require execution evidence.** Python runs the tests and applicable smoke

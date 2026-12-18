@@ -63,9 +63,15 @@ resume. Reviewer attempts, retries, worker repair calls, proxy calls and
 adjudications all spend calls. Active time is measured around those calls;
 waiting for user input or between runs does not spend active minutes. When a
 limit is exhausted, the review blocks. Token and cost data remain unknown when
-Pi does not supply trustworthy totals. Interrupted issue/final specialist and proxy calls
-still need the same active-time recovery used by intent, design and skill
-reviews; their current accounting may omit time spent before interruption.
+Pi does not supply trustworthy totals. Managed interruptions, including desktop
+Stop and keyboard interruption, persist elapsed active time before unwinding
+design, intent, issue/final, proxy and skill calls. Downtime before resume does
+not consume the budget. Uncatchable process termination cannot reconstruct
+unrecorded elapsed time.
+
+Activity lists every unresolved finding that blocks the review, including
+minor/info severities. Independently dismissed findings disappear from that
+list; a fresh review is still required before approval.
 
 Issue and final-review workers may dispute one finding instead of editing code
 by returning only a line-start `REVIEW_COUNTEREVIDENCE:` marker followed by a
