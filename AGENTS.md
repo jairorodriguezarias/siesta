@@ -114,6 +114,11 @@ Workers and review fixes cannot rewrite either `spec.md` or `issues.md`.
 - Resume uses issue completion nodes as its ledger. Pending issues invalidate
   downstream review and verification. Failed verification resumes at phase 5.
   Completed projects do not repeat completion commits or project learning.
+- Ordinary resume preserves a blocked design review. An explicit
+  `--project PATH --retry-design` or desktop retry archives its index and
+  starts a separate bounded session under the pinned policy. Desktop design
+  edits preserve acceptance criteria and completed issues and commit only
+  the corrected documents. A retry must pass every design check again.
 - Active review checkpoints also validate the original specialist reports and
   proxy decision against current product and review configuration. Changed
   definitions or missing evidence reopen review or block; changes during

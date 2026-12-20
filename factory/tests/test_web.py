@@ -125,6 +125,42 @@ class HTTPTests(unittest.TestCase):
         self.assertIn('--project', args)
         self.assertEqual(args[args.index('--project') + 1], str(project))
 
+    def test_project_recovery_requires_token_and_limits_the_edit_to_both_documents(self):
+        _, session, _ = self.request('/api/session')
+        headers = {'Content-Type': 'application/json',
+                   'X-Siesta-Token': json.loads(session)['token']}
+        body = {'project': 'timer', 'revision': 'abc', 'spec': 'A spec', 'plan': 'a' * 72000}
+        for url in ('/api/project/design', '/api/project/resolve-stop'):
+            self.assertEqual(self.request(url, method='POST', body='{}')[0], 403)
+            self.assertEqual(self.request(url, method='POST', body=json.dumps({
+                **body, 'path': '../another-project'}), headers=headers)[0], 400)
+        with patch.object(self.desktop, 'editable_design', return_value=body) as read:
+            status, data, _ = self.request('/api/project/design?project=timer')
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(data)['plan'], body['plan'])
+            read.assert_called_once_with('timer')
+        with patch.object(self.desktop, 'correct_design', return_value={'saved': ['issues.md']}) as save:
+            self.assertEqual(self.request('/api/project/design', method='POST',
+                body=json.dumps(body), headers=headers)[0], 200)
+            save.assert_called_once_with('timer', 'abc', 'A spec', body['plan'])
+        with patch.object(self.desktop, 'resolve_stop', return_value={'stopped': False}) as resolve:
+            self.assertEqual(self.request('/api/project/resolve-stop', method='POST',
+                body=json.dumps({'project': 'timer', 'revision': 'abc'}), headers=headers)[0], 200)
+            resolve.assert_called_once_with('timer', 'abc')
+
+    def test_design_retry_is_only_forwarded_for_a_project(self):
+        _, session, _ = self.request('/api/session')
+        headers = {'Content-Type': 'application/json',
+                   'X-Siesta-Token': json.loads(session)['token']}
+        self.assertEqual(self.request('/api/run', method='POST', body=json.dumps({
+            'idea': 'A timer', 'name': 'Timer', 'retry_design': 'design-test'}), headers=headers)[0], 400)
+        with patch.object(self.desktop, 'project', return_value={'idea': 'Timer'}), \
+                patch.object(self.desktop, 'start', return_value={'status': 'running'}) as start:
+            status, _, _ = self.request('/api/run', method='POST', body=json.dumps({
+                'project': 'timer', 'retry_design': 'design-test'}), headers=headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(start.call_args.kwargs['retry_design'], 'design-test')
+
     def test_project_management_and_stop_require_token_and_name(self):
         _, session, _ = self.request('/api/session')
         token = json.loads(session)['token']

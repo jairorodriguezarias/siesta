@@ -210,13 +210,17 @@
             <p class="eyebrow">YOUR LOCAL COLLECTION</p>
             <h2>Little ideas, real projects.</h2>
             <p class="muted">
-              Open a project to see its plan, evidence and saved progress.
+              Select a project to resume from its checkpoint or correct a blocked design.
             </p>
             <div id="project-list" class="project-list"></div>
+            <p id="project-error" class="error" role="alert"></p>
             <div id="project-detail" hidden>
               <div class="detail-heading">
                 <h3 id="project-title"></h3>
-                <div class="project-actions"><button id="edit-project-button" type="button">Edit project</button><button id="delete-project-button" type="button">Delete project</button><button id="resume-button">Resume project ↗</button></div>
+                <div class="project-actions">
+                  <button id="edit-project-button" type="button">Rename</button>
+                  <button id="delete-project-button" type="button">Delete project</button>
+                </div>
               </div>
               <form id="project-name-form" hidden>
                 <label for="project-name-edit">Project name</label>
@@ -224,17 +228,40 @@
                 <button type="submit">Save name</button>
                 <button type="button" id="cancel-project-edit">Cancel</button>
               </form>
-              <p id="project-state" class="muted"></p>
+              <section class="resume-panel" aria-labelledby="project-state">
+                <strong id="project-state"></strong>
+                <p id="project-reason" hidden></p>
+                <p id="project-guidance"></p>
+                <div class="resume-actions">
+                  <button id="resume-button" class="primary" type="button">Resume project ↗</button>
+                  <button id="edit-design-button" type="button" hidden>Edit spec &amp; plan</button>
+                  <button id="change-model-button" type="button" hidden>Change models ↓</button>
+                  <button id="resolve-stop-button" class="primary" type="button" hidden>Resolve stop…</button>
+                </div>
+              </section>
+              <form id="design-editor" hidden>
+                <h3>Correct the saved design</h3>
+                <p>Keep the acceptance criteria and completed issues unchanged. Saving commits these edits to the project and starts a fresh design review.</p>
+                <label for="design-spec">Specification · spec.md</label>
+                <textarea id="design-spec" rows="6" required spellcheck="false"></textarea>
+                <label for="design-plan">Issue plan · issues.md</label>
+                <textarea id="design-plan" rows="10" required spellcheck="false"></textarea>
+                <p id="design-error" class="error" role="alert"></p>
+                <div class="resume-actions">
+                  <button id="save-design-button" class="primary" type="submit">Save &amp; retry ↗</button>
+                  <button id="cancel-design-button" type="button">Cancel</button>
+                </div>
+              </form>
               <p id="saved-review-policy" class="muted"></p>
+              <div id="document-tabs" class="document-tabs"></div>
+              <pre id="document-content" class="document-content"></pre>
               <fieldset id="resume-model-picker" class="model-picker">
                 <legend>Saved model routes</legend>
                 <p class="muted">Changes are saved as a new revision when you resume.</p>
                 <div class="model-picker-fields"></div>
+                <button id="apply-models-button" type="button" class="primary" hidden>Apply models &amp; retry ↗</button>
               </fieldset>
-              <div id="document-tabs" class="document-tabs"></div>
-              <pre id="document-content" class="document-content"></pre>
             </div>
-            <p id="project-error" class="error" role="alert"></p>
           </div>
           <div id="view-knowledge" class="view" hidden>
             <p class="eyebrow">YOUR REFERENCE DESK</p>
@@ -280,6 +307,11 @@
             <p id="run-description" class="muted">
               Start a project and follow its progress here.
             </p>
+            <div id="run-actions" class="resume-actions" hidden>
+              <button id="retry-button" class="primary" type="button" hidden>Resume project ↗</button>
+              <button id="result-button" type="button">Open project →</button>
+            </div>
+            <p id="retry-error" class="error" role="alert"></p>
             <div id="agent-status" class="run-metadata" aria-live="polite"></div>
             <div id="review-status" class="run-metadata" aria-live="polite"></div>
             <ol id="phase-list" class="phase-list">
@@ -321,7 +353,7 @@ Waiting for your next idea…</pre>
             <div class="activity-footer">
               <span id="run-hint"
                 >There is no rush. Good work takes a moment.</span
-              ><button id="result-button" hidden>Open project →</button>
+              >
             </div>
           </div>
           <footer class="window-status">

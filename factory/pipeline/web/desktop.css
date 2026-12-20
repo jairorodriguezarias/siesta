@@ -839,9 +839,45 @@ input::placeholder {
 .project-card small {
   display: block;
   margin-top: 5px;
-  color: #758066;
-  font: 9px var(--mono);
+  color: #515f47;
+  font: 10px/1.45 var(--mono);
 }
+.project-card[aria-current="true"] {
+  background: #e0e7d8;
+  border-color: var(--green);
+  box-shadow: inset 4px 0 var(--green);
+}
+#project-detail, #design-editor, #resume-model-picker { scroll-margin-top: 18px; }
+#project-title { min-width: 0; }
+#project-error, #design-error, #retry-error { overflow-wrap: anywhere; }
+.resume-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.resume-actions button { font-size: 12px; min-height: 38px; }
+#run-actions { margin: 12px 0 15px; }
+.resume-panel, #design-editor {
+  border: 1px solid #b6c3ac;
+  background: #e9eddf;
+  margin: 12px 0;
+  padding: 15px;
+  font: 12px/1.55 var(--sans);
+  overflow-wrap: anywhere;
+}
+.resume-panel p { margin: 5px 0 12px; }
+#project-reason {
+  max-height: 6em;
+  overflow: auto;
+  font: 11px/1.5 var(--mono);
+}
+#apply-models-button { margin-top: 14px; }
+#design-editor { background: #f8f6e9; }
+#design-editor h3 { margin-top: 0; }
+#design-editor textarea { font: 12px/1.55 var(--mono); margin-bottom: 12px; }
+#design-editor label { margin-bottom: 5px; }
+#resume-model-picker { min-width: 0; }
 .empty-state {
   border: 1px dashed #b7bda7;
   padding: 24px;

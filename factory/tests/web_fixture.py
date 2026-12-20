@@ -1,13 +1,17 @@
-"""Disposable real HTTP/process fixture for browser checks; never calls a model."""
+"""Disposable real HTTP/process fixture for browser checks, using a local Pi stub."""
+import json
+import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 from pipeline.__main__ import slug
 from pipeline.web.runner import Desktop
 from pipeline.web.server import make_server
+from test_integration import GIT_ENV, STUB
 
 
 def child(idea, display_name='', project_name=''):
@@ -42,7 +46,14 @@ def child(idea, display_name='', project_name=''):
 
 class FixtureDesktop(Desktop):
     def start(self, idea, *, auto=False, command=None, model_selection=None,
-              review_policy=None, display_name=None, project=None):
+              review_policy=None, display_name=None, project=None, retry_design=None):
+        if idea.startswith('Recover '):
+            # Exercise the real worker, persisted block, Git and verification.
+            scenario = 'ok' if retry_design else 'design_no_summary'
+            with patch.dict(os.environ, FAKE_PI_SCENARIO=scenario):
+                return super().start(idea, auto=auto, project=project, display_name=display_name,
+                                     review_policy=review_policy, model_selection=model_selection,
+                                     retry_design=retry_design)
         return super().start(idea, auto=auto,
                              command=[sys.executable, '-u', __file__, '--child', idea,
                                       display_name or '', project or ''],
@@ -53,10 +64,23 @@ class FixtureDesktop(Desktop):
 
 def serve():
     with tempfile.TemporaryDirectory(prefix='siesta-browser-fixture-') as directory:
-        factory = Path(directory)
-        (factory / 'config').mkdir()
-        shutil.copyfile(Path(__file__).resolve().parents[1] / 'config/models.json',
-                        factory / 'config/models.json')
+        source = Path(__file__).resolve().parents[1]
+        factory = Path(directory) / 'factory'
+        for name in ('agents', 'config', 'skills'):
+            shutil.copytree(source / name, factory / name)
+        shutil.copytree(source.parent / '.agents', factory.parent / '.agents')
+        (factory / 'kb').mkdir()
+        for name in ('schema.json', 'global-seed.json'):
+            shutil.copyfile(source / 'kb' / name, factory / 'kb' / name)
+        models = factory / 'config/models.json'
+        config = json.loads(models.read_text())
+        for role in ('planner', 'worker', 'consultant'):
+            config[role]['model'] = f'{role}-model'
+        models.write_text(json.dumps(config))
+        fake_pi = factory / 'pi'
+        fake_pi.write_text(STUB)
+        fake_pi.chmod(0o755)
+        os.environ.update(GIT_ENV, PATH=f"{factory}:{os.environ['PATH']}")
         desktop = FixtureDesktop(factory)
         server = make_server(desktop, port=0)
         print(f'http://127.0.0.1:{server.server_port}', flush=True)

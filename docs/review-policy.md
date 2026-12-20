@@ -235,6 +235,16 @@ interrupted commit without committing again. Unknown document changes are
 preserved and block recovery. Approval is tied to document bytes, agent
 definitions, instructions, policy, selected routes and committed completed-issue IDs.
 
+An ordinary resume keeps a blocked session closed. **Retry design review**
+or `--project PATH --retry-design` explicitly requests a new session for
+the saved block. The desktop supplies the session ID so a stale tab cannot
+restart a newer review. The previous session stays in `.siesta/reviews/`,
+the previous index is archived in `.siesta/design-review-history/` and the
+new index records `retry_of`. The new session uses the pinned policy and a
+fresh budget. It starts with no approvals and must pass all mechanical and
+specialist checks again. A pending validated repair must finish through the
+normal resume path first.
+
 Legacy design records are archived and revalidated with structured reports.
 Previously spent rounds, repairs and reviewer attempts remain consumed; an
 exhausted or blocked legacy review does not gain another retry. Recorded design

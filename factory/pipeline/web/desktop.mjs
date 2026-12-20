@@ -12,6 +12,9 @@ let documentVersion = 0;
 let knowledgeVersion = 0;
 let knowledgeOffset = 0;
 let modelCatalog = null;
+let launching = false;
+let editing = null;
+let projectVersion = 0;
 const busy = () => ["running", "waiting"].includes(currentRun.status);
 
 function routeOverrides(selection) {
@@ -68,7 +71,7 @@ function openWindow(id) {
   if (innerWidth <= 800) $(`#${id}`).scrollIntoView({ block: "start" });
 }
 
-function showView(view) {
+function showView(view, projectName) {
   openWindow("main-window");
   document.querySelectorAll(".view").forEach((element) => {
     element.hidden = element.id !== `view-${view}`;
@@ -76,7 +79,7 @@ function showView(view) {
   document.querySelectorAll(".menubar [data-view]").forEach((button) => {
     button.classList.toggle("selected", button.dataset.view === view);
   });
-  if (view === "projects") loadProjects();
+  if (view === "projects") loadProjects(projectName);
   if (view === "knowledge") loadKnowledge(true);
 }
 
@@ -118,17 +121,31 @@ const runHeadings = {
   stopped: "Taking a pause.",
 };
 
+function updateActions() {
+  const locked = busy() || launching || !token;
+  for (const id of ["launch-button", "new-model-picker", "resume-model-picker", "review-policy",
+                    "knowledge-save", "save-design-button", "resolve-stop-button"])
+    $("#" + id).disabled = locked;
+  for (const id of ["edit-project-button", "delete-project-button", "edit-design-button", "retry-button"])
+    $("#" + id).disabled = locked || !!editing;
+  $("#resume-button").disabled = locked || !!editing || !selectedProject ||
+    selectedProject.resumable === false || selectedProject.stopped;
+  $("#apply-models-button").hidden = $("#resume-button").disabled || !modelCatalog;
+  $("#design-spec").readOnly = $("#design-plan").readOnly = launching;
+  $("#cancel-design-button").disabled = launching;
+}
+
+function resumeLabel(project) {
+  if (project?.design_block) return "Retry design review ↗";
+  return project?.checkpoint === "complete" ? "Recheck project ↗" : "Resume project ↗";
+}
+
 function renderRun(run) {
+  const finished = busy() && !["running", "waiting"].includes(run.status);
+  if (run.id !== currentRun.id) $("#retry-error").textContent = "";
   currentRun = run;
-  $("#launch-button").disabled = busy() || !token;
-  $("#new-model-picker").disabled = busy();
-  $("#resume-model-picker").disabled = busy();
-  $("#review-policy").disabled = busy();
-  $("#knowledge-save").disabled = busy() || !token;
-  $("#resume-button").disabled =
-    busy() || !selectedProject?.idea || selectedProject?.stopped || !token;
-  $("#edit-project-button").disabled = busy() || !token;
-  $("#delete-project-button").disabled = busy() || !token;
+  updateActions();
+  if (finished && !$("#view-projects").hidden) loadProjects();
   $("#stop-button").hidden = !busy();
   $("#stop-button").disabled = !token;
   $("#run-status").textContent = statusLabels[run.status].toUpperCase();
@@ -138,7 +155,11 @@ function renderRun(run) {
       ? "Ready for your next idea"
       : statusLabels[run.status];
   $("#reply-form").hidden = run.status !== "waiting";
-  $("#result-button").hidden = !run.project || busy();
+  $("#run-actions").hidden = !run.project || busy();
+  $("#retry-button").hidden = !run.resume || run.resume.stopped || run.status === "complete";
+  $("#retry-button").textContent = resumeLabel(run.resume);
+  $("#result-button").textContent = run.resume?.stopped ? "Review stop →"
+    : run.resume?.design_block ? "Review & fix →" : "Open project →";
   if (run.status === "idle") {
     $("#run-title").textContent = "A quiet moment.";
     $("#run-description").textContent =
@@ -194,9 +215,11 @@ function renderRun(run) {
     : run.status === "complete"
       ? "Verified by the pipeline. Open the evidence and inspect your files."
       : `Not completed. Check the console and project evidence. Exit: ${run.returncode}.`;
-  if (run.status === "failed" && run.phase === "2b") {
+  if (run.resume?.stopped) {
+    $("#run-hint").textContent = "Read stop.md and resolve the blocker before resuming.";
+  } else if (run.resume?.design_block || (run.status === "failed" && run.phase === "2b")) {
     $("#run-hint").textContent =
-      "Open design-review.md in Projects to check the failed review before resuming.";
+      "Your interview and plan are saved. Open design-review.md to inspect the failure or retry the review.";
   }
   const noticeKey = `${run.id}:${run.status}:${run.input_id || ""}`;
   if (run.status !== "running" && noticeKey !== lastNotice) {
@@ -207,7 +230,7 @@ function renderRun(run) {
         : run.status === "complete"
           ? "Your project is ready to inspect."
           : "Siesta stopped before completion. Open activity for details.";
-    $("#notice").hidden = false;
+    $("#notice").hidden = !busy() && !$("#view-projects").hidden && selectedProject?.name === run.project;
     document.title = `${statusLabels[run.status]} — Siesta`;
   } else if (run.status === "running") {
     $("#notice").hidden = true;
@@ -215,12 +238,31 @@ function renderRun(run) {
   }
 }
 
-async function launch(body) {
+async function launch(body, correction) {
   if (!token) throw new Error("Wait for the desktop to connect");
+  if (launching || busy()) return;
+  launching = true;
+  updateActions();
   ++stateVersion;
-  const run = await api("/api/run", body);
-  renderRun(run);
-  showView("activity");
+  let saved = false;
+  try {
+    if (correction) {
+      await api("/api/project/design", correction);
+      saved = true;
+      closeEditor();
+    }
+    const run = await api("/api/run", body);
+    ++stateVersion;
+    renderRun(run);
+    showView("activity");
+    $("#main-window").scrollIntoView({ block: "start" });
+  } catch (error) {
+    if (saved) throw new Error("Design saved. Could not restart. " + error.message);
+    throw error;
+  } finally {
+    launching = false;
+    updateActions();
+  }
 }
 
 $("#launch-form").addEventListener("submit", async (event) => {
@@ -263,10 +305,12 @@ $("#reply-form").addEventListener("submit", async (event) => {
   }
 });
 
-async function loadProjects() {
+async function loadProjects(focusName) {
+  const version = ++projectVersion;
   $("#project-error").textContent = "";
   try {
     const { projects } = await api("/api/projects");
+    if (version !== projectVersion) return;
     const list = $("#project-list");
     list.replaceChildren();
     if (!projects.length) {
@@ -279,6 +323,8 @@ async function loadProjects() {
     projects.forEach((project) => {
       const button = document.createElement("button");
       button.className = "project-card";
+      button.dataset.project = project.name;
+      button.setAttribute("aria-current", String(project.name === selectedProject?.name));
       const icon = document.createElementNS(
         "http://www.w3.org/2000/svg",
         "svg",
@@ -289,16 +335,24 @@ async function loadProjects() {
       const name = document.createElement("span");
       name.textContent = project.display_name || project.name;
       const state = document.createElement("small");
-      state.textContent = `${project.name} · ${project.checkpoint || "Not started"} · ${project.verdict || "Not verified"}`;
+      const status = project.stopped ? "Review stop.md" : project.design_block
+        ? "Design blocked · Fix or retry →" : project.verdict || "Resume from checkpoint →";
+      state.textContent = `${project.name} · ${project.checkpoint || "Not started"} · ${status}`;
       name.append(state);
       button.append(icon, name);
       button.addEventListener("click", () => inspectProject(project));
       list.append(button);
     });
-    return projects;
+    const selected = projects.find((project) => project.name === (focusName || selectedProject?.name));
+    if (selected && (focusName || (!editing && JSON.stringify(selected) !== JSON.stringify(selectedProject)))) {
+      inspectProject(selected, !!focusName);
+    } else if (!selected && !editing) {
+      selectedProject = null;
+      $("#project-detail").hidden = true;
+      if (focusName) $("#project-error").textContent = "The project is no longer available.";
+    }
   } catch (error) {
-    $("#project-error").textContent = error.message;
-    return [];
+    if (version === projectVersion) $("#project-error").textContent = error.message;
   }
 }
 
@@ -431,26 +485,58 @@ async function readDocument(project, name) {
   }
 }
 
-function inspectProject(project) {
+function showProjectError(message) {
+  const target = editing ? $("#design-error") : $("#project-error");
+  target.textContent = message;
+  target.scrollIntoView({ block: "nearest" });
+}
+
+function closeEditor() {
+  editing = null;
+  $("#design-editor").hidden = true;
+  $("#design-editor").reset();
+  $("#edit-design-button").hidden = !selectedProject?.design_block || selectedProject.stopped;
+  updateActions();
+}
+
+function inspectProject(project, focus = true) {
+  if (launching) return;
+  if (editing && !window.confirm("Discard your unsaved design edits?")) return;
   selectedProject = project;
+  if (!busy() && currentRun.project === project.name) $("#notice").hidden = true;
+  closeEditor();
+  for (const card of document.querySelectorAll("#project-list .project-card"))
+    card.setAttribute("aria-current", String(card.dataset.project === project.name));
   ++documentVersion;
+  $("#project-error").textContent = "";
   $("#project-detail").hidden = false;
   $("#project-title").textContent = project.display_name || project.name;
   $("#project-name-form").hidden = true;
-  $("#project-state").textContent = project.stopped
-    ? "This project has stop.md. Resolve its blocker in the project before resuming."
-    : `${project.checkpoint || "No checkpoint"} · ${project.verdict || "Not verified"}`;
+  const block = project.design_block;
+  const stopped = project.stopped;
+  $("#project-state").textContent = stopped ? "Paused by stop.md" : block
+    ? "Design review blocked · Phase 2b" : `${project.checkpoint || "No checkpoint"} · ${project.verdict || "Not verified"}`;
+  $("#project-reason").hidden = stopped || !block?.reason;
+  $("#project-reason").textContent = block?.reason || "";
+  const guidance = $("#project-guidance");
+  if (stopped) guidance.textContent = project.stop_revision
+    ? "Read stop.md below. Once the issue is resolved, archive the stop to enable resume."
+    : "Review and remove stop.md in the repository, then reopen the project.";
+  else if (block) guidance.textContent =
+    "A new review starts from the saved plan. If it passes, Siesta continues your project.";
+  else if (project.resumable === false)
+    guidance.textContent = "This folder has no saved Siesta idea or project history.";
+  else guidance.textContent = project.checkpoint === "complete"
+    ? "Recheck this project with its saved progress and model choices."
+    : "Continue with the saved work. Completed phases are skipped.";
+  $("#resume-button").hidden = stopped;
+  $("#resume-button").textContent = resumeLabel(project);
+  $("#resolve-stop-button").hidden = !stopped || !project.stop_revision;
+  $("#change-model-button").hidden = stopped || project.resumable === false;
+  $("#apply-models-button").textContent = block ? "Apply models & retry ↗"
+    : project.checkpoint === "complete" ? "Apply models & recheck ↗" : "Apply models & resume ↗";
   $("#saved-review-policy").textContent = `Review policy: ${project.review_policy || "normal"}`;
   renderPicker($("#resume-model-picker"), modelCatalog, project.model_selection);
-  $("#resume-model-picker").disabled = busy();
-  $("#resume-button").disabled =
-    busy() || !project.idea || project.stopped || !token;
-  $("#edit-project-button").disabled = busy() || !token;
-  $("#delete-project-button").disabled = busy() || !token;
-  $("#resume-button").textContent =
-    project.checkpoint === "complete"
-      ? "Recheck project ↗"
-      : "Resume project ↗";
   $("#document-tabs").replaceChildren();
   project.documents.forEach((name) => {
     const button = document.createElement("button");
@@ -460,10 +546,61 @@ function inspectProject(project) {
   });
   if (project.documents.length) {
     const designReport = ".siesta/design-review.md";
-    const showDesign = project.checkpoint === "phase-2" && project.documents.includes(designReport);
-    readDocument(project.name, showDesign ? designReport : project.documents[0]);
+    const showDesign = (block || project.checkpoint === "phase-2") && project.documents.includes(designReport);
+    readDocument(project.name, stopped ? "stop.md" : showDesign ? designReport : project.documents[0]);
   } else $("#document-content").textContent = "No documents yet.";
+  if (focus) $("#project-detail").scrollIntoView({ block: "start" });
 }
+
+$("#change-model-button").addEventListener("click", () => {
+  const block = selectedProject.design_block;
+  const nextPhase = { initialized: "interview", "phase-0": "specification", "phase-1": "planning",
+                      "phase-2": "implementation", "phase-3": "review", "phase-4": "verification" };
+  const field = block ? (/design_repair/.test(block.reason) ? "design_repair" : "design_review")
+    : nextPhase[selectedProject.checkpoint];
+  $("#resume-model-picker").scrollIntoView({ block: "center" });
+  $(`#resume-model-picker [data-phase="${field}"]`)?.focus({ preventScroll: true });
+});
+
+$("#edit-design-button").addEventListener("click", async () => {
+  const project = selectedProject;
+  $("#project-error").textContent = "";
+  try {
+    const draft = await api(`/api/project/design?${new URLSearchParams({ project: project.name })}`);
+    if (selectedProject !== project || editing || busy() || launching) return;
+    if (draft.session !== project.design_block.id) throw new Error("Reopen the project to refresh its design.");
+    editing = draft;
+    $("#design-spec").value = draft.spec;
+    $("#design-plan").value = draft.plan;
+    $("#design-error").textContent = "";
+    $("#design-editor").hidden = false;
+    $("#edit-design-button").hidden = true;
+    $("#project-name-form").hidden = true;
+    updateActions();
+    $("#design-editor").scrollIntoView({ block: "start" });
+    $("#design-spec").focus({ preventScroll: true });
+  } catch (error) {
+    if (selectedProject === project) showProjectError(error.message);
+  }
+});
+$("#cancel-design-button").addEventListener("click", () => {
+  closeEditor();
+  $("#edit-design-button").focus();
+});
+
+$("#resolve-stop-button").addEventListener("click", async () => {
+  const project = selectedProject;
+  if (!window.confirm("Have you resolved this blocker? Archive stop.md in .siesta/stops/ and enable resume.")) return;
+  try {
+    const updated = await api("/api/project/resolve-stop", {
+      project: project.name, revision: project.stop_revision,
+    });
+    if (selectedProject === project) inspectProject(updated);
+    await loadProjects();
+  } catch (error) {
+    showProjectError(error.message);
+  }
+});
 
 $("#edit-project-button").addEventListener("click", () => {
   $("#project-name-edit").value = selectedProject.display_name || selectedProject.name;
@@ -511,29 +648,47 @@ $("#stop-button").addEventListener("click", async () => {
   }
 });
 
-$("#resume-button").addEventListener("click", async () => {
+function resumeRequest(project) {
+  const body = { project: project.name };
+  if (project.design_block) body.retry_design = project.design_block.id;
+  return body;
+}
+
+async function resumeProject(correction) {
   $("#project-error").textContent = "";
-  $("#resume-button").disabled = true;
+  $("#design-error").textContent = "";
   try {
     const chosen = modelCatalog
       ? readPicker($("#resume-model-picker"))
       : routeOverrides(selectedProject.model_selection);
     const saved = routeOverrides(selectedProject.model_selection);
     const changed = JSON.stringify(stable(chosen)) !== JSON.stringify(stable(saved));
-    await launch({ project: selectedProject.name,
-                   ...(changed ? { model_selection: chosen } : {}) });
+    await launch({ ...resumeRequest(selectedProject),
+                   ...(changed ? { model_selection: chosen } : {}) }, correction);
   } catch (error) {
-    $("#project-error").textContent = error.message;
-  } finally {
-    $("#resume-button").disabled =
-      busy() || !selectedProject?.idea || selectedProject?.stopped;
+    showProjectError(error.message);
+  }
+}
+$("#resume-button").addEventListener("click", () => resumeProject());
+$("#apply-models-button").addEventListener("click", () => resumeProject());
+$("#design-editor").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!editing) return;
+  resumeProject({ project: selectedProject.name, revision: editing.revision,
+                  spec: $("#design-spec").value, plan: $("#design-plan").value });
+});
+$("#retry-button").addEventListener("click", async () => {
+  if (!currentRun.resume) return;
+  $("#retry-error").textContent = "";
+  try {
+    await launch(resumeRequest(currentRun.resume));
+  } catch (error) {
+    $("#retry-error").textContent = error.message;
   }
 });
-$("#result-button").addEventListener("click", async () => {
-  showView("projects");
-  const projects = await loadProjects();
-  const project = projects.find((item) => item.name === currentRun.project);
-  if (project) inspectProject(project);
+$("#result-button").addEventListener("click", () => {
+  $("#notice").hidden = true;
+  showView("projects", currentRun.project);
 });
 
 async function poll() {
@@ -548,8 +703,7 @@ async function poll() {
     $("#connection").textContent = "DISCONNECTED";
     $("#workspace-status").textContent =
       "Connection lost — retrying. Keep the server terminal open.";
-    $("#launch-button").disabled = true;
-    $("#resume-button").disabled = true;
+    updateActions();
   } finally {
     setTimeout(poll, 1000);
   }

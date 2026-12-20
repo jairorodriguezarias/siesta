@@ -79,8 +79,10 @@ checks. A separate reviewer maps each requirement to passing test IDs and
 source files. Missing evidence or a contradiction prevents completion.
 
 **Keep progress recoverable.** Each completed issue has a Git commit. Blocked
-work is archived before cleanup. Relaunching the same idea resumes the project;
-successful completed runs do not repeat model work.
+work is archived before cleanup. Resume from Activity or Projects. If design
+review blocks, choose **Retry design review** or **Review & fix** to
+[correct the saved design](docs/getting-started.md#if-phase-2b-stops-after-a-reviewer-retry).
+Successful completed runs do not repeat model work.
 
 **Extend an existing project.** Select it with `--project` and add a request
 using `--iterate`. New requirements and issues are appended and pass through

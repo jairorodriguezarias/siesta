@@ -12,9 +12,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from pipeline import (design, events, iterations, learn, migration, project_metadata, references,
-                      model_revisions, model_selection, reviews, skill_versions,
-                      phases, repository, text)
+from pipeline import (design, design_session, events, iterations, learn, migration,
+                      model_revisions, model_selection, phases, project_metadata,
+                      references, repository, reviews, skill_versions, text)
 from pipeline.kb import Graph
 from pipeline.pi import (CONFIG, FACTORY, GLOBAL_KB, ROLE, _declared_context,
                          warn_if_context_mismatch, err, log, ok, phase, warn)
@@ -100,6 +100,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--resume", action="store_true",
                     help="skip phases already completed per checkpoint")
     ap.add_argument("--project", type=Path, help="existing Siesta Git repository")
+    ap.add_argument("--retry-design", nargs="?", const="", metavar="SESSION",
+                    help="start a fresh review of a blocked --project, keeping previous evidence")
     ap.add_argument("--name", help="visible project name shown in the desktop")
     ap.add_argument("--iterate", help="additional request for an existing project")
     ap.add_argument("--adopt-changes", action="store_true",
@@ -116,6 +118,8 @@ def main(argv: list[str] | None = None) -> None:
         ap.error('--project uses the saved intent; pass a new request with --iterate')
     if args.project and args.name:
         ap.error('--name is for a new project; edit an existing name in Projects')
+    if args.retry_design is not None and (not args.project or args.iterate is not None):
+        ap.error('--retry-design requires --project without --iterate')
     if args.iterate is not None and (not args.project or not args.iterate.strip()):
         ap.error('--iterate requires --project and a nonempty request')
     # Selection and human-edit checks are read-only unless adoption is explicit.
@@ -131,9 +135,14 @@ def main(argv: list[str] | None = None) -> None:
             return
         if (args.proj / '.git').exists():
             checkpoint = args.proj / '.pipeline-checkpoint'
-            if not checkpoint.exists() or checkpoint.read_text().strip() not in PHASE_ORDER:
+            position = checkpoint.read_text().strip() if checkpoint.exists() else None
+            if position not in PHASE_ORDER:
                 raise RuntimeError('Missing or invalid checkpoint in existing project; '
                                    'restore .pipeline-checkpoint from run evidence before resuming')
+            if args.retry_design is not None:
+                if position not in design_session.RETRY_CHECKPOINTS:
+                    raise RuntimeError('No blocked design review at this checkpoint')
+                args.retry_design = design_session.require_blocked_review(args.proj, args.retry_design)
             repository.require_committed_ledger(args.proj)
             repository.completed_issues(args.proj)
             if args.adopt_changes:
@@ -439,7 +448,7 @@ def _run(args) -> None:
         phase('2b', 'DESIGN REVIEW — Check clarity and readiness')
         request = iterations.latest_request(proj)
         review_intent = intent + ("\nAuthorized additional request: " + request['request'] if request else '')
-        design.review(proj, review_intent)
+        design.review(proj, review_intent, retry_design=getattr(args, 'retry_design', None))
 
     if migrated and migrated.get("status") == "pending":
         log("Revalidating completed legacy issues before implementation continues")

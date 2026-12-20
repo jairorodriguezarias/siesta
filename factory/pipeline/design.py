@@ -196,6 +196,17 @@ def _validate_repair(proj: Path, spec_before: str, plan_before: str,
         spec_after = spec_before
     if not isinstance(summary, str) or not summary.strip() or len(summary) > 8000:
         raise ValueError("Design repair needs a short change summary")
+    validate_correction(proj, spec_before, plan_before, spec_after, plan_after)
+    if not keep_spec and not spec_after.endswith("\n"):
+        spec_after += "\n"
+    if not plan_after.endswith("\n"):
+        plan_after += "\n"
+    return summary.strip(), spec_after, plan_after
+
+
+def validate_correction(proj: Path, spec_before: str, plan_before: str,
+                        spec_after: str, plan_after: str) -> None:
+    """Apply the same scope, coverage and completion checks to human and model edits."""
     if (not isinstance(spec_after, str) or not spec_after.strip()
             or not isinstance(plan_after, str) or not plan_after.strip()):
         raise ValueError("Design repair must return nonempty complete documents")
@@ -211,11 +222,6 @@ def _validate_repair(proj: Path, spec_before: str, plan_before: str,
                 or repository.issue_digest(candidate_issues[number]) !=
                 repository.issue_digest(original_issues[number])):
             raise ValueError(f"Design repair changed completed Issue #{number}")
-    if not keep_spec and not spec_after.endswith("\n"):
-        spec_after += "\n"
-    if not plan_after.endswith("\n"):
-        plan_after += "\n"
-    return summary.strip(), spec_after, plan_after
 
 
 def _write_document(path: Path, content: str) -> None:
@@ -226,10 +232,10 @@ def _write_document(path: Path, content: str) -> None:
     temporary.replace(path)
 
 
-def review(proj: Path, intent: str) -> None:
+def review(proj: Path, intent: str, *, retry_design: str | None = None) -> None:
     """Review and repair documents under the common persisted review policy."""
     from pipeline.design_session import review_design
-    review_design(proj, intent, run_pi=run_pi)
+    review_design(proj, intent, run_pi=run_pi, retry_design=retry_design)
 
 
 def verify(proj: Path, source: str, mechanical_passed: bool) -> bool:

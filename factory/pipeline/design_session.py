@@ -5,8 +5,10 @@ import json
 import math
 from pathlib import Path
 
-from pipeline import design, repository, reviews
-from pipeline.pi import warn
+from pipeline import design, repository, review_evidence, reviews
+from pipeline.pi import log, warn
+
+RETRY_CHECKPOINTS = ('phase-2', 'phase-3', 'phase-4', 'phase-5')
 
 DIRECTIVE = '''Return one raw JSON object without Markdown, code fences or commentary.
 Always include all four fields. Replace the placeholders with your own assessment.
@@ -56,6 +58,43 @@ def _read(path):
         return value
     except (OSError, ValueError) as exc:
         raise RuntimeError('Cannot read saved design review') from exc
+
+
+def _pending_repair(saved):
+    return bool(saved and saved['version'] == 2 and saved['repairs']
+                and saved['repairs'][-1].get('status') == 'validated')
+
+
+def _retry_target(saved):
+    if (saved and saved['version'] == 2 and saved.get('status') == 'blocked'
+            and not _pending_repair(saved)):
+        return {'id': saved['session_id'], 'reason': str(saved.get('block_reason') or '')[:2000]}
+    return None
+
+
+def blocked_review(proj: Path) -> dict | None:
+    """Read the retry target without creating evidence in a listed project."""
+    path = proj / '.siesta/design-review.json'
+    if path.parent.is_symlink() or path.is_symlink():
+        raise RuntimeError('Design review evidence path cannot be a symlink')
+    return _retry_target(_read(path))
+
+
+def _validate_target(proj: Path, block: dict | None, expected: str) -> str:
+    if not block or (expected and block['id'] != expected):
+        raise RuntimeError('No matching blocked design review. Reopen the project to refresh it.')
+    if block['id'] not in review_evidence.registered_reviews(proj):
+        raise RuntimeError('The blocked design review is missing from the review index')
+    previous = reviews.ReviewSession(proj, block['id'],
+                                     policy=reviews.project_policy(proj), author='planner')
+    if previous.state['status'] != 'blocked':
+        raise RuntimeError('Only a blocked design review can be retried')
+    return block['id']
+
+
+def require_blocked_review(proj: Path, expected: str = '') -> str:
+    """Validate both the design index and the original session before making changes."""
+    return _validate_target(proj, blocked_review(proj), expected)
 
 
 def _archive(path, ledger):
@@ -255,7 +294,7 @@ def _complete_repair(proj, intent, ledger, session):
     ledger['fingerprint'] = target
 
 
-def review_design(proj: Path, intent: str, *, run_pi) -> None:
+def review_design(proj: Path, intent: str, *, run_pi, retry_design: str | None = None) -> None:
     proj = Path(proj)
     path = design._ledger_path(proj)
     spec, plan = (proj / 'spec.md').read_text(), (proj / 'issues.md').read_text()
@@ -266,16 +305,23 @@ def review_design(proj: Path, intent: str, *, run_pi) -> None:
             'extended' if number in completed else 'standard'))
     fingerprint = design._fingerprint(intent, spec, plan, proj)
     saved = _read(path)
-    pending = bool(saved and saved.get('version') == 2 and saved['repairs']
-                   and saved['repairs'][-1].get('status') == 'validated')
+    pending = _pending_repair(saved)
     legacy = saved if saved and saved['version'] == 1 else None
-    if saved and saved['version'] == 2 and (saved['fingerprint'] == fingerprint or pending):
+    if (retry_design is None and saved and saved['version'] == 2
+            and (saved['fingerprint'] == fingerprint or pending)):
         ledger = saved
     else:
+        if retry_design is not None:
+            retry_design = _validate_target(proj, _retry_target(saved), retry_design)
         if saved:
             _archive(path, saved)
         ledger = {'version': 2, 'fingerprint': fingerprint, 'repairs': [],
                   'session_id': 'design-' + fingerprint[:32]}
+        if retry_design is not None:
+            # An interrupted handoff must resolve to the same successor.
+            key = hashlib.sha256(f'{retry_design}:{fingerprint}'.encode()).hexdigest()
+            ledger.update(session_id='design-retry-' + key[:32], retry_of=retry_design)
+            log('Starting a fresh design review. Previous review evidence is preserved.')
     session = reviews.ReviewSession(proj, ledger['session_id'],
                                     policy=reviews.project_policy(proj), author='planner')
     if legacy:
@@ -361,8 +407,10 @@ def review_design(proj: Path, intent: str, *, run_pi) -> None:
             reason = session.state.get('block_reason', 'No approval')
             hint = ' See .siesta/design-review.md.'
             if session.state.get('failed_reviewer'):
-                hint += (' Check .siesta/calls.jsonl. Unchanged inputs will reuse this block. '
-                         'Select a different design_review model or agent override and resume this project.')
+                hint += (' Check .siesta/calls.jsonl and the design_review model or agent override.'
+                         ' Ordinary resume keeps this block for unchanged inputs.')
+            hint += (' To start a fresh review, use Retry design review in Projects'
+                     ' or --project PATH --retry-design.')
             raise design.DesignReviewBlocked(f'Design review remains blocked: {reason}.{hint}')
         if session.state['rounds'][-1]['version'] != ledger['fingerprint']:
             session._block('Design approval does not match the current documents')

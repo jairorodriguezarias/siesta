@@ -73,32 +73,47 @@ Relaunch the same command to resume. `--resume` is accepted but optional:
 ./factory/bin/siesta.sh --auto --resume 'the exact original idea'
 ```
 
+In the desktop, choose **Resume project** in Activity after an interruption,
+or select the saved project under **Projects**. Completed phases are skipped.
+The same actions work after reopening the desktop.
+
 Place `stop.md` in the generated project to stop at startup or the next issue
-boundary. Remove it before resuming. A clean stop exits successfully but does
-not mean the project completed.
+boundary. Read it and resolve the blocker before resuming. In Projects,
+**Resolve stop…** archives an untracked marker after confirmation. Tracked
+markers must be resolved in the repository. A clean stop leaves the project
+unfinished.
 
 ### If phase 2b stops after a reviewer retry
 
-Open **Projects** and select the project. At the `phase-2` checkpoint the
-desktop opens `.siesta/design-review.md` when available. It lists the reviewer,
-effective model and reason for each rejected attempt. Check
-`.siesta/calls.jsonl` for process exits and timeouts.
+Choose **Retry design review** in Activity to start a fresh review from
+the saved plan. If it passes, Siesta continues to implementation. To make
+a correction first, choose **Review & fix** or select the project in
+**Projects**. The `phase-2` checkpoint means the plan is saved. The desktop
+opens `.siesta/design-review.md` with the reviewer, effective model and
+reason for each rejected attempt when available. Check `.siesta/calls.jsonl`
+for process exits and timeouts.
+
+- **Edit spec & plan** opens both complete documents. **Save & retry**
+  validates coverage and dependencies, preserves acceptance criteria and
+  completed issues, and commits only the changed design files to the
+  project's Git history before retrying.
+- **Change models** takes you to the saved model settings. Choose the
+  model, then click **Apply models & retry**. Other selections are preserved.
 
 **Design Review** (`design_review`) inherits the consultant model. An agent
 override takes precedence. **Design Repair** (`design_repair`) uses the planner
 by default. **Code Review** (`review`) controls a later phase.
 
-Resuming with the same documents, instructions and effective routes keeps an
-exhausted review blocked. After updating the review instructions or choosing a
-different working reviewer model, click **Resume** or run this command from
-the Siesta repository with the saved project's folder name.
+An ordinary resume with unchanged inputs keeps an exhausted review blocked.
+For an explicit fresh attempt from the terminal, use the saved project folder.
 
 ```bash
-./factory/bin/siesta.sh --project factory/projects/my-project
+./factory/bin/siesta.sh --project factory/projects/my-project --retry-design
 ```
 
-Siesta reuses the interview and plan, keeps the previous evidence and runs the
-design checks again. Leave the project's `.siesta` folder in place.
+This starts a separate review with the pinned policy and its own limits.
+The previous session, calls and repair history remain on disk. Leave the
+project's `.siesta` folder in place. A failed retry stops again for inspection.
 
 ### Design findings and verification
 

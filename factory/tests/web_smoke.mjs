@@ -300,13 +300,24 @@ try {
   browserResume.on("pageerror", (error) => errors.push(error.message));
   const resumes = [];
   await browserResume.route("**/api/models", (route) => route.fulfill({ json: modelCatalog }));
-  await browserResume.route("**/api/projects", (route) => route.fulfill({ json: { projects: [{
-    name: "saved-project", idea: "A saved idea", checkpoint: "phase-2",
-    verdict: "", stopped: false, documents: ["spec.md", ".siesta/design-review.md"], review_policy: "deep",
+  const savedProject = {
+    name: "saved-project", idea: "", resumable: true, checkpoint: "phase-2",
+    verdict: "", stopped: true, stop_revision: "stop-one",
+    documents: ["stop.md", "spec.md", ".siesta/design-review.md"], review_policy: "deep",
+    design_block: { id: "design-failed", reason: "design_repair failed" },
     model_selection: { version: 1, role_defaults: modelCatalog.role_defaults,
       phases: { planning: { model: "cloud-test:cloud", provider: "ollama" } },
       agents: { review: { worker: { model: "cloud-test:cloud", provider: "ollama" } } } },
-  }] } }));
+  };
+  await browserResume.route("**/api/projects", (route) =>
+    route.fulfill({ json: { projects: [savedProject] } }));
+  await browserResume.route("**/api/project/resolve-stop", (route) => {
+    assert.deepEqual(route.request().postDataJSON(), { project: "saved-project", revision: "stop-one" });
+    savedProject.stopped = false;
+    savedProject.stop_revision = null;
+    savedProject.documents.shift();
+    return route.fulfill({ json: savedProject });
+  });
   await browserResume.route("**/api/document?*", (route) => {
     const name = new URL(route.request().url()).searchParams.get("name");
     return route.fulfill({ json: { content: name } });
@@ -320,9 +331,20 @@ try {
   await browserResume.goto(url);
   await browserResume.getByRole("button", { name: "Projects", exact: true }).first().click();
   await browserResume.locator(".project-card").click();
+  await browserResume.waitForFunction(() => document.querySelector("#document-content").textContent === "stop.md");
+  assert.equal(await browserResume.locator("#resume-button").isVisible(), false);
+  browserResume.once("dialog", (dialog) => dialog.dismiss());
+  await browserResume.locator("#resolve-stop-button").click();
+  assert.equal(savedProject.stopped, true);
+  assert.equal(resumes.length, 0);
+  browserResume.once("dialog", (dialog) => dialog.accept());
+  await browserResume.locator("#resolve-stop-button").click();
   await browserResume.waitForFunction(() =>
     document.querySelector("#document-content").textContent === ".siesta/design-review.md");
   await browserResume.locator('#resume-model-picker select[data-phase="planning"]').waitFor();
+  assert.equal(await browserResume.locator("#resume-button").isEnabled(), true);
+  await browserResume.locator("#change-model-button").click();
+  assert.equal(await browserResume.evaluate(() => document.activeElement.dataset.phase), "design_repair");
   assert.equal(await browserResume.locator('#resume-model-picker select[data-phase="planning"]').inputValue(),
                "cloud-test:cloud");
   assert.match(await browserResume.locator("#saved-review-policy").textContent(), /deep/);
@@ -332,17 +354,78 @@ try {
   await browserResume.locator('#resume-model-picker select[data-phase="design_review"]').selectOption("local-test:latest");
   assert.equal(await resumedInherited.textContent(), "Inherited · cloud-test:cloud");
   await browserResume.locator('#resume-model-picker select[data-phase="implementation"]').selectOption("local-test:latest");
-  await browserResume.locator("#resume-button").click();
+  await browserResume.locator("#apply-models-button").click();
   await browserResume.waitForFunction(() => document.querySelector("#view-activity").hidden === false);
+  assert.equal(resumes[0].retry_design, "design-failed");
   assert.equal(resumes[0].model_selection.phases.implementation.model, "local-test:latest");
   assert.equal(resumes[0].model_selection.phases.planning.model, "cloud-test:cloud");
   assert.equal(resumes[0].model_selection.phases.review.model, "cloud-test:cloud");
   assert.equal(resumes[0].model_selection.phases.design_review.model, "local-test:latest");
   assert.equal(resumes[0].model_selection.agents.review.worker.model, "cloud-test:cloud");
   await browserResume.close();
+  const recovery = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  recovery.on("pageerror", (error) => errors.push(error.message));
+  await recovery.goto(url);
+  await recovery.waitForFunction(() => document.querySelector("#connection").textContent === "CONNECTED");
+  for (const edit of [false, true]) {
+    const idea = edit ? "Recover a tiny todo CLI plan" : "Recover a tiny todo CLI run";
+    await recovery.locator('.menubar [data-view="new"]').click();
+    await recovery.locator("#project-name").fill(idea);
+    await recovery.locator("#idea").fill(idea);
+    await recovery.locator("#auto").check();
+    await recovery.locator("#launch-button").click();
+    await recovery.waitForFunction(() => document.querySelector("#run-status").textContent === "FAILED");
+    const failed = await (await recovery.request.get(`${url}/api/run`)).json();
+    assert.equal(failed.phase, "2b", failed.output);
+    assert.equal(failed.resume.checkpoint, "phase-2");
+    assert.match(await recovery.locator("#retry-button").textContent(), /Retry design review/);
+    if (!edit) {
+      await recovery.screenshot({ path: `${output}/failed-review.png` });
+      await recovery.locator("#retry-button").click();
+    } else {
+      await recovery.locator("#result-button").click();
+      await recovery.locator("#edit-design-button").waitFor({ state: "visible" });
+      assert.match(await recovery.locator("#project-state").textContent(), /review/i);
+      await recovery.screenshot({ path: `${output}/blocked-project.png` });
+      await recovery.setViewportSize({ width: 390, height: 844 });
+      await recovery.reload();
+      await recovery.locator('.menubar [data-view="projects"]').click();
+      await recovery.locator(".project-card").filter({ hasText: idea }).click();
+      assert.equal(await recovery.locator("#resume-button").isEnabled(), true);
+      assert.match(await recovery.locator("#resume-button").textContent(), /Retry design review/);
+      assert.equal(await recovery.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await recovery.screenshot({ path: `${output}/blocked-mobile.png` });
+      await recovery.locator("#edit-design-button").click();
+      const planEditor = recovery.locator("#design-plan");
+      await planEditor.waitFor({ state: "visible" });
+      const plan = await planEditor.inputValue();
+      await planEditor.fill(plan.replace("Test strategy:", "Notes:"));
+      await recovery.locator("#save-design-button").click();
+      await recovery.waitForFunction(() => document.querySelector("#design-error").textContent.includes("test strategy"));
+      assert.equal(await planEditor.inputValue(), plan.replace("Test strategy:", "Notes:"));
+      const correction = "Assert greeting() returns hello.";
+      await planEditor.fill(plan.replace("Assert the exact greeting.", correction));
+      await recovery.screenshot({ path: `${output}/edit-mobile.png` });
+      await recovery.locator("#save-design-button").click();
+    }
+    await recovery.waitForFunction(() => document.querySelector("#run-status").textContent === "COMPLETE");
+    const resumed = await (await recovery.request.get(`${url}/api/run`)).json();
+    assert.notEqual(resumed.id, failed.id);
+    assert.equal(resumed.project, failed.project);
+    assert.match(resumed.output, /Phase 0 already complete/);
+    assert.match(resumed.output, /Phase 2 already complete/);
+    assert.equal(resumed.resume.design_block, null);
+    if (edit) {
+      await recovery.locator("#result-button").click();
+      await recovery.locator("#document-tabs button").filter({ hasText: "issues.md" }).click();
+      await recovery.waitForFunction(() =>
+        document.querySelector("#document-content").textContent.includes("Assert greeting() returns hello."));
+    }
+  }
+  await recovery.close();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: knowledge, named projects, edit/delete, stop, interview, model routes, resume, Snake and mobile; no browser errors.",
+    "PASS: knowledge, named projects, edit/delete, stop, interview, model routes, retries, design edits, resume, Snake and mobile.",
   );
   console.log(`Screenshots: ${output}`);
 } finally {

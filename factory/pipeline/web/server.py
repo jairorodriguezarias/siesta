@@ -77,6 +77,8 @@ def make_server(desktop, port=8765):
                     content = desktop.document(query.get('project', [''])[0],
                                                query.get('name', [''])[0])
                     self.send(200, {'content': content, 'limit': 65536})
+                elif url.path == '/api/project/design':
+                    self.send(200, desktop.editable_design(query.get('project', [''])[0]))
                 elif url.path == '/api/knowledge':
                     self.send(200, desktop.knowledge(
                         query.get('scope', ['global'])[0],
@@ -89,6 +91,8 @@ def make_server(desktop, port=8765):
                         query.get('id', [''])[0], query.get('project', [None])[0]))
                 else:
                     self.send(404, {'error': 'Not found'})
+            except Conflict as exc:
+                self.send(409, {'error': str(exc)})
             except (ValueError, OSError, RuntimeError):
                 self.send(404, {'error': 'Document or project unavailable'})
 
@@ -100,8 +104,10 @@ def make_server(desktop, port=8765):
                 return
             try:
                 length = int(self.headers.get('Content-Length', '0'))
-                if not 0 < length <= 65536:
-                    raise ValueError('Request must be between 1 and 65536 bytes')
+                # Two complete 256k-character design documents, including JSON escaping.
+                limit = 3_100_000 if self.path == '/api/project/design' else 65536
+                if not 0 < length <= limit:
+                    raise ValueError(f'Request must be between 1 and {limit} bytes')
                 if self.headers.get_content_type() != 'application/json':
                     raise ValueError('Send JSON content')
                 body = json.loads(self.rfile.read(length))
@@ -109,6 +115,11 @@ def make_server(desktop, port=8765):
                     raise ValueError('Expected a JSON object')
                 if self.path == '/api/run':
                     idea = body.get('idea')
+                    retry = {}
+                    if 'retry_design' in body:
+                        if not body.get('project') or not body['retry_design']:
+                            raise ValueError('A project and blocked review are required')
+                        retry['retry_design'] = body['retry_design']
                     if 'project' in body:
                         if 'name' in body:
                             raise ValueError('Rename projects from Projects before resuming')
@@ -122,7 +133,7 @@ def make_server(desktop, port=8765):
                                           model_selection=body.get('model_selection'),
                                           review_policy=body.get('review_policy'),
                                           display_name=display_name,
-                                          project=body.get('project'))
+                                          project=body.get('project'), **retry)
                 elif self.path == '/api/reply':
                     state = desktop.reply(body.get('run_id'), body.get('input_id'), body.get('answer'))
                 elif self.path == '/api/stop':
@@ -133,6 +144,15 @@ def make_server(desktop, port=8765):
                     if set(body) != {'project', 'name'}:
                         raise ValueError('Project and name are required')
                     state = desktop.rename_project(body['project'], body['name'])
+                elif self.path == '/api/project/design':
+                    if set(body) != {'project', 'revision', 'spec', 'plan'}:
+                        raise ValueError('Project, revision, specification and plan are required')
+                    state = desktop.correct_design(body['project'], body['revision'],
+                                                   body['spec'], body['plan'])
+                elif self.path == '/api/project/resolve-stop':
+                    if set(body) != {'project', 'revision'}:
+                        raise ValueError('Project and stop revision are required')
+                    state = desktop.resolve_stop(body['project'], body['revision'])
                 elif self.path == '/api/project/delete':
                     if set(body) != {'project', 'confirm'}:
                         raise ValueError('Project and confirmation are required')

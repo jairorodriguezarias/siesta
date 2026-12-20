@@ -42,6 +42,38 @@ class DesignRetryProtocol(unittest.TestCase):
         self.assertEqual(len(paths), 1)
         return json.loads(paths[0].read_text())
 
+    def test_an_explicit_retry_can_block_again_and_stays_blocked_on_resume(self):
+        with patch.object(design, 'run_pi', return_value=self.fenced_report) as run:
+            with self.assertRaises(design.DesignReviewBlocked):
+                design.review(self.project, self.intent)
+            first = design_session.blocked_review(self.project)
+            with self.assertRaises(design.DesignReviewBlocked):
+                design.review(self.project, self.intent, retry_design=first['id'])
+            second = design_session.blocked_review(self.project)
+            self.assertNotEqual(first['id'], second['id'])
+            self.assertEqual(run.call_count, 4)
+            with self.assertRaises(design.DesignReviewBlocked):
+                design.review(self.project, self.intent)
+            with self.assertRaisesRegex(RuntimeError, 'blocked design review'):
+                design.review(self.project, self.intent, retry_design=first['id'])
+            self.assertEqual(run.call_count, 4)
+        with patch.object(design, 'run_pi', return_value=self.raw_report) as run:
+            design.review(self.project, self.intent, retry_design=second['id'])
+            design.review(self.project, self.intent)
+            self.assertEqual(run.call_count, 3)
+            self.assertIsNone(design_session.blocked_review(self.project))
+
+    def test_explicit_retry_requires_the_original_blocked_session(self):
+        with patch.object(design, 'run_pi', return_value=self.fenced_report):
+            with self.assertRaises(design.DesignReviewBlocked):
+                design.review(self.project, self.intent)
+        session_id = design_session.blocked_review(self.project)['id']
+        (self.project / '.siesta/reviews' / f'{session_id}.json').unlink()
+        with patch.object(design, 'run_pi') as run, self.assertRaisesRegex(RuntimeError, 'missing'):
+            design.review(self.project, self.intent, retry_design=session_id)
+        run.assert_not_called()
+        self.assertEqual(design_session.blocked_review(self.project)['id'], session_id)
+
     def test_invalid_json_retry_explains_format_error_in_a_fresh_isolated_call(self):
         comprehension_calls = 0
 

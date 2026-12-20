@@ -395,6 +395,43 @@ class PipelineRun(unittest.TestCase):
         self.assertEqual((self.proj() / 'issues.md').read_bytes(), plan)
         self.assertEqual((self.proj() / '.pipeline-checkpoint').read_text().strip(), 'complete')
 
+    def test_explicit_design_retry_runs_again_without_repeating_interview_or_plan(self):
+        failed = self.siesta('--auto', self.idea, scenario='design_no_summary')
+        self.assertEqual(failed.returncode, 1)
+        project = self.proj()
+        evidence = project / '.siesta'
+        ledger = evidence / 'design-review.json'
+        previous = json.loads(ledger.read_text())
+        original = evidence / 'reviews' / (previous['session_id'] + '.json')
+        original_bytes = original.read_bytes()
+        docs = {name: (project / name).read_bytes() for name in ('spec.md', 'issues.md')}
+        self.assertEqual(self.log_count('Independent design review by'), 2)
+
+        stale = self.siesta('--project', str(project), '--retry-design=design-outdated')
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn('blocked design review', stale.stderr)
+        self.assertEqual(json.loads(ledger.read_text()), previous)
+        self.assertEqual(self.log_count('Independent design review by'), 2)
+
+        retry = self.siesta('--project', str(project), '--retry-design')
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertIn('Phase 0 already complete', retry.stderr + retry.stdout)
+        self.assertEqual(self.log_count('You are a project planner.'), 1)
+        self.assertEqual(self.log_count('Independent design review by'), 5)
+        for name, content in docs.items():
+            self.assertEqual((project / name).read_bytes(), content)
+        current = json.loads(ledger.read_text())
+        self.assertEqual(current['status'], 'approved')
+        self.assertEqual(current['retry_of'], previous['session_id'])
+        self.assertNotEqual(current['session_id'], previous['session_id'])
+        self.assertEqual(original.read_bytes(), original_bytes)
+        self.assertEqual(json.loads(next((evidence / 'design-review-history').glob('*.json'))
+                                    .read_text()), previous)
+        self.assertEqual((project / '.pipeline-checkpoint').read_text().strip(), 'complete')
+        finished = self.siesta('--project', str(project), '--retry-design')
+        self.assertNotEqual(finished.returncode, 0)
+        self.assertEqual(self.log_count('Independent design review by'), 5)
+
     def test_design_format_error_includes_agent_route_and_stops_cleanly(self):
         selection = self.tmp / 'selection.json'
         selection.write_text(json.dumps({'phases': {

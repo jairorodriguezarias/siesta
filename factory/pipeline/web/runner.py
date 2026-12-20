@@ -1,4 +1,4 @@
-"""Serialize CLI runs and expose bounded, read-only project evidence."""
+"""Serialize CLI runs and explicit project changes, exposing bounded evidence."""
 import json
 import fcntl
 import os
@@ -12,19 +12,17 @@ import threading
 import time
 import uuid
 
-from .. import project_metadata, references, reviews
+from .. import design_session, project_metadata, references, reviews
 from ..kb import Graph
+from . import recovery
+from .recovery import Conflict
 
 from ..__main__ import slug
 
-DOCUMENTS = ('spec.md', 'issues.md', '.siesta/design-review.md',
+DOCUMENTS = ('stop.md', 'spec.md', 'issues.md', '.siesta/design-review.md',
              '.siesta/requirements.md', 'verify_verdict.txt')
 LIMIT = 65536
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
-
-
-class Conflict(ValueError):
-    """An operation does not match the current run/input state."""
 
 
 def read_text(path: Path, *, tail=False) -> str:
@@ -116,13 +114,23 @@ class Desktop:
                     documents.append(document)
             except ValueError:
                 continue
+        checkpoint = read_text(self._file(project, '.pipeline-checkpoint')).strip()
+        block = None
+        if checkpoint in design_session.RETRY_CHECKPOINTS:
+            try:
+                block = design_session.blocked_review(project)
+            except RuntimeError:
+                pass  # Keep inspection and normal CLI diagnostics available.
         return {
             'name': name,
             'display_name': project_metadata.read_name(project, name),
             'idea': read_text(self._file(project, '.pipeline-idea')).strip(),
-            'checkpoint': read_text(self._file(project, '.pipeline-checkpoint')).strip(),
+            'checkpoint': checkpoint,
+            'resumable': self._managed_project(project),
+            'design_block': block,
             'verdict': read_text(self._file(project, 'verify_verdict.txt')).strip(),
             'stopped': self._file(project, 'stop.md').exists(),
+            'stop_revision': recovery.stop_revision(project),
             'documents': documents,
             'model_selection': selected,
             'review_policy': reviews.project_policy(project),
@@ -135,6 +143,27 @@ class Desktop:
         if not path.is_file():
             raise ValueError('Document not found')
         return read_text(path)
+
+    def _idle_project(self, name):
+        if self._active():
+            raise Conflict('Wait for the active run to finish before changing a project')
+        project = self._project(name)
+        if not self._managed_project(project):
+            raise ValueError('Project not found')
+        return project
+
+    def editable_design(self, name):
+        with self.lock:
+            return recovery.editable_design(self._idle_project(name))
+
+    def correct_design(self, name, revision, spec, plan):
+        with self.lock:
+            return recovery.correct_design(self._idle_project(name), revision, spec, plan)
+
+    def resolve_stop(self, name, revision):
+        with self.lock:
+            recovery.resolve_stop(self._idle_project(name), revision)
+            return self.project(name)
 
     def _knowledge_graph(self, scope, project=None):
         if scope == 'global' and project is None:
@@ -235,7 +264,10 @@ class Desktop:
             return {'deleted': name}
 
     def start(self, idea, *, auto=False, command=None, model_selection=None,
-              review_policy=None, display_name=None, project=None):
+              review_policy=None, display_name=None, project=None, retry_design=None):
+        if retry_design is not None and (not project or not isinstance(retry_design, str)
+                                         or not retry_design or command is not None):
+            raise ValueError('Choose a blocked design review in an existing project')
         if project is not None:
             project_path = self._project(project)
             if not self._managed_project(project_path):
@@ -252,7 +284,7 @@ class Desktop:
         # Early canonical projects can resume their interview by idea. Imported
         # roots use --project so the CLI validates their committed identity.
         target = (['--project', str(project_path)] if project is not None
-                  and (not saved_idea or name != slug(idea)) else ['--', idea])
+                  and (retry_design or not saved_idea or name != slug(idea)) else ['--', idea])
         if not isinstance(auto, bool):
             raise ValueError('auto must be a boolean')
         if review_policy is not None and review_policy not in ('normal', 'deep'):
@@ -289,6 +321,12 @@ class Desktop:
         with self.lock:
             if self._active():
                 raise Conflict('Siesta is already working on a project')
+            if project is not None and (project_path / 'stop.md').exists():
+                raise Conflict('Review and resolve stop.md in Projects before resuming')
+            if retry_design is not None:
+                block = self.project(project)['design_block']
+                if not block or block['id'] != retry_design:
+                    raise Conflict('The blocked design review changed. Reopen the project.')
             idea_file = project_path / '.pipeline-idea'
             if display_name is not None and (idea_file.exists() or idea_file.is_symlink()
                                              or (project_path / '.git').exists()):
@@ -312,6 +350,7 @@ class Desktop:
                 + (['--name', display_name] if display_name else [])
                 + (['--model-selection', str(selection_file)] if selection_file else [])
                 + (['--review-policy', review_policy] if review_policy else [])
+                + (['--retry-design=' + retry_design] if retry_design else [])
                 + (['--auto'] if auto else []) + target)
             with log.open('wb') as output:
                 process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=output,
@@ -346,6 +385,7 @@ class Desktop:
             if input_id == self.answered_id or code is not None:
                 input_id = None
             status = 'waiting' if input_id else 'running'
+            resume = None
             if code is not None:
                 if self.finished is None:
                     self.finished = time.time()
@@ -353,6 +393,8 @@ class Desktop:
                     project = self.project(self.run['project'])
                 except (ValueError, OSError, RuntimeError):
                     project = {}
+                if project.get('resumable'):
+                    resume = {key: project[key] for key in ('name', 'checkpoint', 'stopped', 'design_block')}
                 status = 'incomplete'
                 if self.user_stopped:
                     status = 'stopped'
@@ -362,7 +404,7 @@ class Desktop:
                     status = 'stopped'
                 elif project.get('checkpoint') == 'complete' and project.get('verdict') == 'VERIFY_PASSED':
                     status = 'complete'
-            return {**self.run, 'status': status, 'phase': str(state.get('phase', '')),
+            return {**self.run, 'status': status, 'resume': resume, 'phase': str(state.get('phase', '')),
                     'agent': state.get('agent'), 'model': state.get('model'),
                     'provider': state.get('provider'),
                     'model_phase': state.get('model_phase'),

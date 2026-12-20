@@ -33,13 +33,15 @@ an advisory factory lock; Windows without WSL is not supported.
   output. When Siesta asks a question, write your answer below the console.
   For the interview's final summary, type `yes` or explain what should change.
   Stop ends the active process and leaves its current evidence for recovery.
+  Resume project restarts from saved progress. A blocked design offers
+  **Retry design review** and **Review & fix**.
 - **Projects:** inspect saved projects, specifications, issue plans, design
   reviews and requirement evidence. Resume preserves the selected directory and
   its saved model routes, including imported projects. Canonical projects can
   resume an unfinished interview by their original idea; imported projects use
   the CLI's committed-project validation.
   A completed project uses the pipeline's existing recheck/resume behavior.
-  Edit changes its visible name without moving its Git directory. Delete moves
+  Rename changes its visible name without moving its Git directory. Delete moves
   it to `factory/projects/.trash/` after confirmation; it disappears from the
   Projects list and can be restored manually from that directory.
 - **Knowledge:** browse global and project KB entries, search titles, types or
@@ -55,6 +57,26 @@ an advisory factory lock; Windows without WSL is not supported.
 - **Notices:** interview requests and terminal results appear above the taskbar,
   even when the workspace is minimized. They do not steal the game's keyboard
   focus. “View activity” takes you back to the work and focuses a pending reply.
+
+### Recover a saved project
+
+![Blocked design in Projects with buttons to retry, edit the spec and plan, or change models](assets/design-recovery.png)
+
+Select a project in **Projects** to see its checkpoint and available actions.
+A blocked design opens its report automatically. **Retry design review** runs
+the full checks again with a fresh budget and keeps the previous session.
+Use **Change models** to select a different reviewer or repair model first.
+**Edit spec & plan** lets you correct a blocked design without repeating the
+interview. **Save & retry** checks both documents and makes a local Git commit
+of the changed files before starting the worker. If launching fails after the
+commit, the saved corrections are available on the next retry.
+
+The editor reads complete documents up to 256,000 characters each. It rejects
+stale or uncommitted changes, altered acceptance criteria and modifications to
+completed issues. Review local work in Git before retrying. A manual `stop.md`
+must be resolved separately. **Resolve stop…** asks for confirmation and moves
+the displayed untracked marker to `.siesta/stops/`. Resume is a separate action.
+See the [recovery guide](getting-started.md#if-phase-2b-stops-after-a-reviewer-retry).
 
 Reloading or closing the browser does not restart or stop the run. Reopening
 the desktop reconnects to the server's current process. Ctrl+C in the server
@@ -87,10 +109,10 @@ deleting a project is unavailable during an active run.
 `VERIFY_PASSED`. Failed, stopped and unverified runs remain distinct. A green
 desktop result is the pipeline's verdict; inspect generated code and evidence.
 
-The console shows the last 64 KiB; each document view shows the first 64 KiB.
+The console shows the last 64 KiB. Each document preview shows the first 64 KiB.
 The project list is capped at 200 directories in name order. Documents are
 plain text and restricted to the displayed evidence files. Raw source editing,
-arbitrary filesystem browsing and deleting projects are outside this UI.
+arbitrary filesystem browsing and permanent deletion are outside this UI.
 The Knowledge view lists 100 entries per page. Global references are limited
 to 50 notes, each with a 160-character title and 12000-character body; model
 prompts include at most 12000 characters of reference context and identify
@@ -120,8 +142,9 @@ Snake's pure rules use Node's built-in test runner (development only):
 node --test factory/tests/test_snake.mjs
 ```
 
-The optional browser check uses a temporary factory and a controlled child,
-without contacting any model. From the repository root:
+The optional browser check uses a temporary factory, a controlled child and
+the real worker with a local Pi stub. Install the Python test dependencies
+from `requirements-dev.txt` and run these commands from the repository root.
 
 ```bash
 npm install --prefix .runtime/browser-check --no-audit --no-fund playwright
@@ -132,8 +155,8 @@ node factory/tests/web_smoke.mjs
 Set `PYTHON` to a Python executable if needed. An existing Playwright install
 can be selected with `SIESTA_PLAYWRIGHT_MODULE` pointing to its `index.mjs`.
 The check covers interview input, reconnect after reload, completed-project
-resume, notices, plain-text evidence, Snake controls and desktop/mobile layout,
-and rejects browser errors.
+resume, explicit retries, correcting blocked designs, resolving stops, notices,
+plain-text evidence, Snake controls and desktop/mobile layout.
 Screenshots are written to `.runtime/desktop-check/`.
 
 These checks verify the web adapter and interaction. They do not establish
