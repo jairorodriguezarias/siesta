@@ -202,11 +202,14 @@ structural requirements have a strategy for passing test evidence; manual
 inspection alone cannot satisfy the final requirement gate.
 
 Blocking findings may invoke the planner with only the approved intent, current
-documents, completed-issue IDs and findings. It can return complete replacement
-documents, but Python rejects changed acceptance criteria, invalid coverage or dependencies,
+documents, completed-issue IDs and findings. Its JSON proposal must include
+`version`, `summary`, `spec` and the complete `plan`. Version 2 allows `spec: null`
+to retain the original file for plan-only corrections. A specification change
+requires the complete document. Version 1 still requires both complete documents.
+Python rejects changed acceptance criteria, invalid coverage or dependencies,
 and edits to completed issue bodies. A valid revision is recorded, written and
-committed before the three reviewers run again. Reports use the common strict
-schema: each finding identifies severity, target, evidence and a requested fix.
+committed before the three reviewers run again. Each finding in a review report
+identifies severity, target, evidence and a requested fix.
 Python coverage failures veto approval even when all three models report a pass.
 
 The design gate uses the project's shared review policy and budget. Normal
@@ -216,6 +219,13 @@ and configuration. Each reviewer gets one retry for an invalid or failed
 response. An insufficient-evidence response blocks when the complete independent
 context is already supplied. Calls and active model time, including repairs,
 remain charged across resumes; waiting between invocations is excluded.
+
+The retry receives a fixed explanation of the failed check and the original
+documents in a fresh call. Raw rejected responses stay out of the retry prompt.
+Fenced JSON, missing summaries and contradictory verdicts fail validation.
+Timeouts and nonzero Pi exits discard stdout for approval purposes, even when
+it contains a complete report. The readable report lists each failed attempt
+with its reviewer and the effective provider and model when available.
 
 The common session lives in `.siesta/reviews/design-*.json`. The design index
 and repair journal live in `.siesta/design-review.json`, with a readable report

@@ -8,7 +8,7 @@ const phaseRole = {
   iteration_planning: "planner",
 };
 const primaryPhases = new Set([
-  "interview", "specification", "planning", "implementation",
+  "interview", "specification", "planning", "design_review", "design_repair", "implementation",
   "review", "verification",
 ]);
 const validationLabels = {
@@ -52,10 +52,11 @@ function phaseRow(phase, catalog, selection) {
   const row = document.createElement("label");
   row.className = "model-route-row";
   const name = document.createElement("span");
-  name.textContent = phase.replaceAll("_", " ");
+  name.textContent = phase === "review" ? "code review" : phase.replaceAll("_", " ");
   const role = phaseRole[phase] || "consultant";
   const select = modelSelect(catalog, selection.role_defaults?.[role],
                              selection.phases?.[phase]?.model || "");
+  select.setAttribute("aria-label", name.textContent + " model");
   select.dataset.phase = phase;
   row.append(name, select);
   return row;

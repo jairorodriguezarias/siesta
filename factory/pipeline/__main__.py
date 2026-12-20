@@ -144,6 +144,9 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(1)
     try:
         _run(args)
+    except design.DesignReviewBlocked as exc:
+        _failure_learn(args, exc)
+        raise SystemExit(1) from None
     except (SystemExit, KeyboardInterrupt) as e:
         if isinstance(e, SystemExit) and e.code in (0, None):
             raise  # clean stop (e.g. stop.md) — nothing to learn

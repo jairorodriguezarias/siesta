@@ -77,12 +77,39 @@ Place `stop.md` in the generated project to stop at startup or the next issue
 boundary. Remove it before resuming. A clean stop exits successfully but does
 not mean the project completed.
 
+### If phase 2b stops after a reviewer retry
+
+Open **Projects** and select the project. At the `phase-2` checkpoint the
+desktop opens `.siesta/design-review.md` when available. It lists the reviewer,
+effective model and reason for each rejected attempt. Check
+`.siesta/calls.jsonl` for process exits and timeouts.
+
+**Design Review** (`design_review`) inherits the consultant model. An agent
+override takes precedence. **Design Repair** (`design_repair`) uses the planner
+by default. **Code Review** (`review`) controls a later phase.
+
+Resuming with the same documents, instructions and effective routes keeps an
+exhausted review blocked. After updating the review instructions or choosing a
+different working reviewer model, click **Resume** or run this command from
+the Siesta repository with the saved project's folder name.
+
+```bash
+./factory/bin/siesta.sh --project factory/projects/my-project
+```
+
+Siesta reuses the interview and plan, keeps the previous evidence and runs the
+design checks again. Leave the project's `.siesta` folder in place.
+
+### Design findings and verification
+
 Design review can repair specification and plan documents before implementation,
 then commits and independently rechecks them. If its two repairs are exhausted
 or a proposal is invalid, inspect `.siesta/design-review.md` and the generated
-project's commit history. Completed issue requirements are immutable: add a new
-issue instead of rewriting one. Uncommitted product changes at resume are
-preserved and require your attention.
+project's commit history. To retry with the project's planner after a different
+repair model failed, set **Design Repair** to **Inherited** before resuming.
+This keeps the other phase selections. Preserve completed issue requirements
+by adding a new issue for new work. Siesta also preserves uncommitted product
+changes at resume for you to review.
 
 If requirement verification fails, inspect `.siesta/requirements.md` and
 `regression_0.log`. Fix the product or its tests, commit, and resume. Changes to

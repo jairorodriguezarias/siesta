@@ -138,6 +138,12 @@ class PhaseSlots(unittest.TestCase):
             phases.phase2(self.proj, "caesar", self.n1, self.kb)
         self.assertEqual(len(calls), 2)
         self.assertIn("'## Issue #N: Title'", calls[1])
+        for directive in calls:
+            self.assertIn("## Issue #1:", directive)
+            self.assertIn("Dependencies:", directive)
+            self.assertIn("Test strategy:", directive)
+            self.assertIn("Review: extended", directive)
+            self.assertIn("CLI", directive)
         self.assertTrue((self.proj / "issues.md").read_text()
                         .startswith("## Issue #1"))
 

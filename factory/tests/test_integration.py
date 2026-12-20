@@ -107,6 +107,8 @@ case "$model" in
         echo '{"version":1,"verdict":"pass","summary":"The active issue satisfies its requirements.","findings":[]}' ;;
       *"Independent design review by"*)
         case "$FAKE_PI_SCENARIO" in
+          design_exit) echo '{"version":1,"verdict":"pass","summary":"Discarded output","findings":[]}'; exit 17 ;;
+          design_no_summary) echo '{"version":1,"verdict":"pass","findings":[]}' ;;
           design_rejected) echo '{"version":1,"verdict":"findings","summary":"Missing output","findings":[{"id":"F1","severity":"major","target":"R1","evidence":"Output unspecified","requested_fix":"Specify the greeting output"}]}' ;;
           *) echo '{"version":1,"verdict":"pass","summary":"Supported","findings":[]}' ;;
         esac ;;
@@ -354,8 +356,61 @@ class PipelineRun(unittest.TestCase):
     def test_design_rejection_stops_before_worker_execution(self):
         result = self.siesta('--auto', self.idea, scenario='design_rejected')
         self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertIn('design_repair', result.stderr)
+        self.assertIn('planner-model', result.stderr)
         self.assertFalse((self.proj() / 'todo.py').exists())
-        self.assertIn('FAIL', (self.proj() / '.siesta/design-review.md').read_text())
+        report = (self.proj() / '.siesta/design-review.md').read_text()
+        self.assertIn('FAIL', report)
+        self.assertIn('design_repair', report)
+        self.assertIn('planner-model', report)
+        self.assertIn('empty response', report)
+
+    def test_design_process_failure_names_the_route_and_recovery_preserves_the_plan(self):
+        first = self.siesta('--auto', self.idea, scenario='design_exit')
+        self.assertEqual(first.returncode, 1)
+        evidence = self.proj() / '.siesta'
+        blocked = (evidence / 'design-review.md').read_text()
+        for message in (first.stderr, blocked):
+            self.assertIn('design-comprehension-reviewer', message)
+            self.assertIn('consultant-model', message)
+            self.assertIn('exit status 17', message)
+            self.assertNotIn('Discarded output', message)
+            self.assertNotIn('Traceback', message)
+        self.assertEqual((self.proj() / '.pipeline-checkpoint').read_text().strip(), 'phase-2')
+        self.assertEqual(self.log_count('Independent design review by'), 2)
+        self.assertFalse((self.proj() / 'todo.py').exists())
+        plan = (self.proj() / 'issues.md').read_bytes()
+        same = self.siesta('--project', str(self.proj()))
+        self.assertEqual(same.returncode, 1)
+        self.assertIn('exit status 17', same.stderr)
+        self.assertEqual(self.log_count('Independent design review by'), 2)
+        selection = self.tmp / 'new-review.json'
+        selection.write_text(json.dumps({'phases': {'design_review': {
+            'model': 'new-review-model', 'provider': 'ollama'}}}))
+        resumed = self.siesta('--project', str(self.proj()), '--model-selection', str(selection))
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        self.assertEqual(self.log_count('Independent design review by'), 5)
+        self.assertEqual(self.log_count('You are a project planner.'), 1)
+        self.assertEqual((self.proj() / 'issues.md').read_bytes(), plan)
+        self.assertEqual((self.proj() / '.pipeline-checkpoint').read_text().strip(), 'complete')
+
+    def test_design_format_error_includes_agent_route_and_stops_cleanly(self):
+        selection = self.tmp / 'selection.json'
+        selection.write_text(json.dumps({'phases': {
+            'review': {'model': 'worker-model', 'provider': 'ollama'}},
+            'agents': {'design_review': {'design-comprehension-reviewer': {
+                'model': 'new-review-model', 'provider': 'ollama'}}}}))
+        failed = self.siesta('--auto', '--model-selection', str(selection), self.idea,
+                              scenario='design_no_summary')
+        self.assertEqual(failed.returncode, 1)
+        self.assertNotIn('Traceback', failed.stderr)
+        self.assertIn('.siesta/design-review.md', failed.stderr)
+        self.assertIn('summary', failed.stderr)
+        self.assertIn('new-review-model', (self.proj() / '.siesta/design-review.md').read_text())
+        self.assertFalse((self.proj() / 'todo.py').exists())
+        self.assertEqual(self.log_count('Independent design review by'), 2)
+        self.assertIn('design-comprehension-reviewer', self.kb()['nodes'][-1]['detail'])
 
     def test_resume_before_planning_preserves_uncommitted_product(self):
         first = self.siesta('--auto', self.idea, scenario='never_spec')

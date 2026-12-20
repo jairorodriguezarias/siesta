@@ -30,6 +30,72 @@ FINDING_FIELDS = {"id", "severity", "target", "evidence", "requested_fix"}
 SEVERITIES = {"critical", "major", "minor", "info"}
 VERDICTS = {"pass", "findings", "insufficient_evidence"}
 
+# A validator error can contain arbitrary model output (e.g. a severity or
+# duplicate ID). Only fixed explanations may enter another prompt or the KB.
+REPORT_FEEDBACK = {
+    "review report is not valid JSON": "review report is not valid JSON",
+    "review report exceeds 256000 characters": "review report exceeds 256000 characters",
+    "review report must contain exactly version, verdict, summary, and findings":
+        "invalid report fields. Include exactly version, verdict, summary, and findings",
+    "unsupported review report version": "invalid version. Use the integer 1",
+    "unknown review verdict": "unknown review verdict. Use pass, findings or insufficient_evidence",
+    "review summary must be a nonempty string of at most 12000 characters":
+        "invalid summary. Supply a nonempty string of at most 12000 characters",
+    "finding id must be a nonempty string of at most 80 characters":
+        "invalid finding id. Use a unique nonempty string of at most 80 characters",
+    "finding requirement or location must be a nonempty string of at most 12000 characters":
+        "invalid target. Identify the requirement or location in a nonempty string",
+    "finding evidence must be a nonempty string of at most 12000 characters":
+        "invalid evidence. Describe the observed defect in a nonempty string",
+    "requested correction must be a nonempty string of at most 12000 characters":
+        "invalid requested_fix. Describe the correction in a nonempty string",
+    "review findings must be a list": "invalid findings. Use a JSON array",
+    "each finding must contain exactly id, severity, target, evidence, and requested_fix":
+        "invalid finding fields. Include exactly id, severity, target, evidence, and requested_fix",
+    "duplicate finding id": "duplicate finding ID. Give each finding a unique string ID",
+    "unknown finding severity": "unknown finding severity. Use critical, major, minor or info",
+    "a passing report cannot contain findings": "a passing report cannot contain findings",
+    "a findings report must contain at least one finding":
+        "a findings report must contain at least one finding",
+    "insufficient evidence must be reported without findings":
+        "insufficient_evidence requires an empty findings array",
+}
+
+
+def agent_label(attempt: dict) -> str:
+    call = attempt.get("call", {})
+    if call.get("provider") and call.get("model"):
+        return f"{attempt['agent']} ({call['provider']}/{call['model']})"
+    return attempt["agent"]
+
+
+def call_failure(call: dict) -> str | None:
+    if call.get("timed_out"):
+        return "Pi call timed out"
+    code = call.get("returncode")
+    if type(code) is int and code:
+        return f"Pi returned exit status {code}"
+    return None
+
+
+def report_feedback(attempt: dict) -> str:
+    """Describe a rejected attempt without repeating provider or reviewer text."""
+    if failure := call_failure(attempt.get("call", {})):
+        return failure
+    if attempt["status"] == "failed":
+        if attempt.get("error") == "review active-time budget exhausted":
+            return "review active-time budget exhausted"
+        return "reviewer execution failed"
+    response = attempt.get("response")
+    if not isinstance(response, str) and not attempt.get("response_chars"):
+        return "reviewer returned no report"
+    if isinstance(response, str) and not response.strip():
+        return "reviewer returned an empty response"
+    if isinstance(response, str) and response.lstrip().startswith(("```", "~~~")):
+        return "review report is not valid JSON. Remove the Markdown fence and return only the object"
+    category = attempt.get("error", "").partition(":")[0]
+    return REPORT_FEEDBACK.get(category, "invalid report. Check every required field and its type")
+
 
 def _unique_object(pairs):
     value = {}
@@ -125,7 +191,7 @@ def validate_report(value) -> dict:
             raise ReviewError("review report exceeds 256000 characters")
         try:
             value = json.loads(value, object_pairs_hook=_unique_object)
-        except (json.JSONDecodeError, ReviewError) as exc:
+        except (ValueError, RecursionError, ReviewError) as exc:
             raise ReviewError("review report is not valid JSON") from exc
     if not isinstance(value, dict) or set(value) != REPORT_FIELDS:
         raise ReviewError("review report must contain exactly version, verdict, summary, and findings")
@@ -654,7 +720,9 @@ class ReviewSession:
 
     def _retry_or_block(self, attempt: dict) -> None:
         if attempt["number"] >= MAX_REVIEW_ATTEMPTS:
-            self._block("reviewer failed after its single retry")
+            self.state["failed_reviewer"] = attempt["agent"]
+            self._block(f"{agent_label(attempt)} failed after its single retry: "
+                        f"{report_feedback(attempt)}")
 
     def record_counterevidence(self, finding_id: str, evidence: str, *,
                                response: str | None = None) -> None:

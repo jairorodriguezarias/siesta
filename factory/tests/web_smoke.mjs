@@ -202,7 +202,8 @@ try {
       { id: "unknown-revision:latest", origin: "local", installed: true, available: true,
         pi_registered: true, preparation: "Model installation identity is unavailable" },
     ],
-    phases: ["interview", "specification", "planning", "implementation", "review", "verification"],
+    phases: ["interview", "specification", "planning", "design_review", "design_repair",
+             "implementation", "review", "verification"],
     agents: ["planner", "worker", "consultant", "quality-reviewer"],
     agent_roles: { planner: "planner", worker: "worker", consultant: "consultant",
                    "quality-reviewer": "consultant" },
@@ -250,6 +251,9 @@ try {
   await browserModels.locator("#idea").fill("A small model routing test");
   await browserModels.locator('#new-model-picker select[data-phase="interview"]').selectOption("local-test:latest");
   await browserModels.locator('#new-model-picker select[data-phase="planning"]').selectOption("cloud-test:cloud");
+  const designRoute = browserModels.locator('#new-model-picker select[data-phase="design_review"]');
+  assert.equal(await designRoute.isVisible(), true);
+  assert.equal(await designRoute.locator('option[value=""]').textContent(), "Inherited · cloud-test:cloud");
   await browserModels.locator("#new-model-picker details").last().evaluate((node) => { node.open = true; });
   await browserModels.getByRole("button", { name: "Add agent route" }).click();
   const agentRoute = browserModels.locator("#new-model-picker .agent-route-row");
@@ -264,6 +268,7 @@ try {
   const reviewRoute = browserModels.locator('#new-model-picker select[data-phase="review"]');
   await reviewRoute.selectOption("local-test:latest");
   assert.equal(await inherited.textContent(), "Inherited · local-test:latest");
+  assert.equal(await designRoute.inputValue(), "");
   await reviewRoute.selectOption("");
   assert.equal(await inherited.textContent(), "Inherited · cloud-test:cloud");
   await agentRoute.locator(".model-route").selectOption("local-test:latest");
@@ -284,6 +289,11 @@ try {
   assert.equal(await browserModels.locator("#new-model-picker").evaluate((node) => node.disabled), true);
   assert.match(await browserModels.locator("#agent-status").textContent(), /quality-reviewer.*tokens unknown.*cost unknown/);
   assert.match(await browserModels.locator("#review-status").textContent(), /round 2.*3\/40 calls.*Blocking: F1/);
+  modelRun = { ...modelRun, phase: "2b", status: "failed", returncode: 1,
+    agent: "design-readiness-reviewer", model_phase: "design_review",
+    review: { ...modelRun.review, status: "blocked", findings: [] } };
+  await browserModels.waitForFunction(() => document.querySelector("#run-status").textContent === "FAILED");
+  assert.match(await browserModels.locator("#run-hint").textContent(), /design-review.md/);
   await browserModels.close();
 
   const browserResume = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -291,12 +301,16 @@ try {
   const resumes = [];
   await browserResume.route("**/api/models", (route) => route.fulfill({ json: modelCatalog }));
   await browserResume.route("**/api/projects", (route) => route.fulfill({ json: { projects: [{
-    name: "saved-project", idea: "A saved idea", checkpoint: "phase-3",
-    verdict: "", stopped: false, documents: [], review_policy: "deep",
+    name: "saved-project", idea: "A saved idea", checkpoint: "phase-2",
+    verdict: "", stopped: false, documents: ["spec.md", ".siesta/design-review.md"], review_policy: "deep",
     model_selection: { version: 1, role_defaults: modelCatalog.role_defaults,
       phases: { planning: { model: "cloud-test:cloud", provider: "ollama" } },
       agents: { review: { worker: { model: "cloud-test:cloud", provider: "ollama" } } } },
   }] } }));
+  await browserResume.route("**/api/document?*", (route) => {
+    const name = new URL(route.request().url()).searchParams.get("name");
+    return route.fulfill({ json: { content: name } });
+  });
   await browserResume.route("**/api/run", (route) => {
     if (route.request().method() === "GET") return route.continue();
     resumes.push(route.request().postDataJSON());
@@ -306,6 +320,8 @@ try {
   await browserResume.goto(url);
   await browserResume.getByRole("button", { name: "Projects", exact: true }).first().click();
   await browserResume.locator(".project-card").click();
+  await browserResume.waitForFunction(() =>
+    document.querySelector("#document-content").textContent === ".siesta/design-review.md");
   await browserResume.locator('#resume-model-picker select[data-phase="planning"]').waitFor();
   assert.equal(await browserResume.locator('#resume-model-picker select[data-phase="planning"]').inputValue(),
                "cloud-test:cloud");
@@ -313,6 +329,7 @@ try {
   const resumedInherited = browserResume.locator('#resume-model-picker .agent-route-row .model-route option[value=""]');
   assert.equal(await resumedInherited.textContent(), "Inherited · local-test:latest");
   await browserResume.locator('#resume-model-picker select[data-phase="review"]').selectOption("cloud-test:cloud");
+  await browserResume.locator('#resume-model-picker select[data-phase="design_review"]').selectOption("local-test:latest");
   assert.equal(await resumedInherited.textContent(), "Inherited · cloud-test:cloud");
   await browserResume.locator('#resume-model-picker select[data-phase="implementation"]').selectOption("local-test:latest");
   await browserResume.locator("#resume-button").click();
@@ -320,6 +337,7 @@ try {
   assert.equal(resumes[0].model_selection.phases.implementation.model, "local-test:latest");
   assert.equal(resumes[0].model_selection.phases.planning.model, "cloud-test:cloud");
   assert.equal(resumes[0].model_selection.phases.review.model, "cloud-test:cloud");
+  assert.equal(resumes[0].model_selection.phases.design_review.model, "local-test:latest");
   assert.equal(resumes[0].model_selection.agents.review.worker.model, "cloud-test:cloud");
   await browserResume.close();
   assert.deepEqual(errors, []);

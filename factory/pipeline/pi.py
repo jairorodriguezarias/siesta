@@ -202,13 +202,17 @@ def run_pi(role: str, body: str, user: str, *, skills=(), thinking: str = "off",
            isolated: bool = False, agent: str | None = None,
            context_kind: str = "pipeline",
            phase_name: str = "implementation",
-           execution_log: list[dict] | None = None) -> str:
+           execution_log: list[dict] | None = None,
+           call_info: dict | None = None) -> str:
     """Run one bounded Pi turn and accept stdout only after a successful exit."""
     selection = model_selection.load_project(cwd) if cwd is not None else None
     if selection is None:
         selection = model_selection.normalize_selection({}, role_defaults=ROLE)
     agent_id = agent or role
     route = model_selection.resolve_route(selection, phase_name, agent_id, role)
+    if call_info is not None:
+        call_info.clear()
+        call_info.update(route)
     events.update(agent=agent_id, model=route["model"], provider=route["provider"],
                   model_phase=phase_name, tokens=None, cost=None)
     pinned_skills = (skill_versions.resolve_paths(cwd, skills)
@@ -247,6 +251,8 @@ def run_pi(role: str, body: str, user: str, *, skills=(), thinking: str = "off",
         finally:
             _kill_group(proc.pid)
             proc.wait()
+            if call_info is not None:
+                call_info.update(returncode=proc.returncode, timed_out=timed_out)
             if cwd is not None:
                 metric = {'role': role, 'agent': agent_id, 'phase': phase_name,
                           **route,

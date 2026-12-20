@@ -2,12 +2,13 @@
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from pipeline import design, design_session, repository, reviews
+from pipeline import design, design_session, pi, repository, reviews
 
 
 class DesignRetryProtocol(unittest.TestCase):
@@ -54,6 +55,8 @@ class DesignRetryProtocol(unittest.TestCase):
             instructions = (prompt + '\n' + directive).lower()
             format_feedback = (
                 'review report is not valid json' in instructions
+                and 'start with {' in instructions
+                and 'end with }' in instructions
                 and 'fence' in instructions
                 and re.search(r'\b(?:no|without|do not|never)\b[^\n]*\bmarkdown\b',
                               instructions)
@@ -98,6 +101,7 @@ class DesignRetryProtocol(unittest.TestCase):
         self.assertEqual(attempts[1]['retry_reason'], 'reviewer_failure')
         self.assertEqual(attempts[0]['context'], attempts[1]['context'])
         self.assertEqual(attempts[1]['number'], 2)
+        self.assertIn('Markdown fence', run.call_args_list[1].args[1])
         self.assertTrue(repository.load_state(self.project).get('design'))
 
     def test_fenced_reports_remain_invalid_and_resume_cannot_grant_another_retry(self):
@@ -119,6 +123,122 @@ class DesignRetryProtocol(unittest.TestCase):
                 design.review(self.project, self.intent)
         run.assert_not_called()
         self.assertEqual(self.review_state()['budget']['calls_used'], 2)
+
+    def test_incomplete_reports_get_precise_feedback_and_require_a_fresh_valid_response(self):
+        # Missing and null summaries both appeared in real reviewer responses.
+        for number, (invalid, hint) in enumerate([
+            ('{"version":1,"verdict":"pass","findings":[]}', 'version, verdict, summary'),
+            ('{"version":1,"verdict":"pass","summary":null,"findings":[]}', 'nonempty'),
+            ('{"version":1,"verdict":"findings","summary":"Missing tests","findings":[]}',
+             'at least one finding'),
+            ('[' * 2000, 'not valid JSON'),
+        ]):
+            with self.subTest(expected_feedback=hint):
+                session = reviews.ReviewSession(self.project, f'design-format-{number}', author='planner')
+                agent = 'design-simplicity-reviewer'
+                current = session.start_round('v1', reviewers=[agent])
+                run = Mock(side_effect=[invalid, self.raw_report])
+                design_session._reviewer(session, self.project, agent, 'Check simplicity.',
+                                         self.intent, self.spec, self.plan, set(), run)
+                first, retry = run.call_args_list
+                for call in (first, retry):
+                    directive = call.args[2]
+                    self.assertIn('"version":1', directive)
+                    self.assertIn('"requested_fix"', directive)
+                    self.assertIn('nonempty', directive)
+                    self.assertNotIn(invalid, '\n'.join(call.args))
+                self.assertIn(hint, retry.args[1].split('Python rejected the previous response')[-1])
+                self.assertEqual([a['status'] for a in current['attempts']], ['invalid', 'report'])
+                self.assertEqual(current['attempts'][0]['response'], invalid)
+                self.assertEqual(session.state['status'], 'approved')
+                self.assertEqual(session.state['budget']['calls_used'], 2)
+
+    def test_blocked_report_explains_both_attempts_without_untrusted_content(self):
+        invalid = json.dumps({'version': 1, 'verdict': 'findings', 'summary': 'Changes needed.',
+                              'findings': [{'id': 'F1', 'severity': self.prior_response_marker,
+                                            'target': 'R1', 'evidence': 'Missing test.',
+                                            'requested_fix': 'Add the test.'}]})
+        answers = [self.raw_report, self.fenced_report, invalid]
+        with patch.object(design, 'run_pi', side_effect=answers) as run, \
+             self.assertRaisesRegex(RuntimeError, 'single retry') as caught:
+            design.review(self.project, self.intent)
+        self.assertEqual(run.call_count, 3)
+        self.assertFalse(repository.load_state(self.project).get('design'))
+        state = self.review_state()
+        self.assertEqual(state['status'], 'blocked')
+        self.assertIn(self.prior_response_marker, state['rounds'][0]['attempts'][-1]['error'])
+        evidence = self.project / '.siesta'
+        report = (evidence / 'design-review.md').read_text()
+        self.assertIn('review report is not valid JSON', report)
+        for message in (str(caught.exception), report,
+                        json.loads((evidence / 'design-review.json').read_text())['block_reason']):
+            self.assertIn('design-simplicity-reviewer', message)
+            self.assertIn('severity', message)
+            self.assertNotIn(self.prior_response_marker, message)
+        self.assertIn('.siesta/design-review.md', str(caught.exception))
+        self.assertIn('design_review', str(caught.exception))
+
+    def test_execution_exception_and_empty_output_are_not_reported_as_bad_json(self):
+        answers = [OSError(self.prior_response_marker), '   ']
+        with patch.object(design, 'run_pi', side_effect=answers) as run, \
+             self.assertRaisesRegex(RuntimeError, 'empty') as caught:
+            design.review(self.project, self.intent)
+        report = (self.project / '.siesta/design-review.md').read_text()
+        self.assertIn('execution failed', report)
+        self.assertIn('empty', report)
+        self.assertNotIn('not valid JSON', report)
+        for message in (str(caught.exception), report, run.call_args.args[1]):
+            self.assertNotIn(self.prior_response_marker, message)
+        self.assertEqual(self.review_state()['budget']['calls_used'], 2)
+
+    def test_time_budget_reached_during_retry_keeps_the_budget_diagnosis(self):
+        def answer(*args, **kwargs):
+            if run.call_count == 1:
+                # Backdate only the retry's start so the real elapsed-time check fires.
+                clock.return_value = '2000-01-01T00:00:00+00:00'
+                return '{}'
+            return self.raw_report
+
+        with patch.object(reviews, '_now', return_value=reviews._now()) as clock, \
+             patch.object(design, 'run_pi', side_effect=answer) as run, \
+             self.assertRaisesRegex(design.DesignReviewBlocked, 'active-time budget') as raised:
+            design.review(self.project, self.intent)
+        self.assertNotIn('different design_review model', str(raised.exception))
+        self.assertEqual(self.review_state()['budget']['calls_used'], 2)
+
+    def test_timeout_cannot_turn_partial_stdout_into_approval_or_an_invalid_json_error(self):
+        command = [sys.executable, '-c', f'import time; print({self.raw_report!r}, flush=True); time.sleep(5)']
+        with patch.object(pi, 'build_args', return_value=command), patch.object(pi, 'PI_TIMEOUT', 0.2), \
+             self.assertRaisesRegex(design.DesignReviewBlocked, 'timed out'):
+            design.review(self.project, self.intent)
+        state = self.review_state()
+        self.assertEqual(state['budget']['calls_used'], 2)
+        self.assertEqual(state['status'], 'blocked')
+        for attempt in state['rounds'][0]['attempts']:
+            self.assertTrue(attempt['call']['timed_out'])
+            self.assertEqual(attempt['status'], 'failed')
+            self.assertNotIn('response', attempt)
+        self.assertFalse(repository.load_state(self.project).get('design'))
+        report = (self.project / '.siesta/design-review.md').read_text()
+        self.assertIn('timed out', report)
+        self.assertNotIn(self.prior_response_marker, report)
+
+    def test_updated_design_instructions_reopen_a_blocked_session_and_keep_its_evidence(self):
+        with patch.object(design_session, 'DIRECTIVE', 'Previous review contract'), \
+             patch.object(design, 'run_pi', return_value='{}'), \
+             self.assertRaisesRegex(RuntimeError, 'single retry'):
+            design.review(self.project, self.intent)
+        old = self.review_state()
+        with patch.object(design, 'run_pi', return_value=self.raw_report) as run:
+            design.review(self.project, self.intent)
+            design.review(self.project, self.intent)
+        self.assertEqual(run.call_count, 3)
+        self.assertTrue(repository.load_state(self.project)['design'])
+        evidence = self.project / '.siesta'
+        previous = evidence / 'reviews' / (old['review_id'] + '.json')
+        archive = next((evidence / 'design-review-history').glob('*.json'))
+        self.assertEqual(json.loads(previous.read_text()), old)
+        self.assertEqual(json.loads(archive.read_text())['session_id'], old['review_id'])
 
     def assert_report_value_stays_out_of_retry_prompt(self, findings, marker, error):
         invalid_report = json.dumps({'version': 1, 'verdict': 'findings',

@@ -438,15 +438,26 @@ test suite non-empty and green. A scaffold/setup issue must include at least
 one smoke test (e.g. a trivial passing test) — NEVER an empty test file or
 "collects zero tests" as acceptance criteria."""
 
-PLAN_DIRECTIVE = ("This is not a code review request — it is a planning task. "
-                  "You have NO TOOLS. Output ONLY the complete content of "
-                  "issues.md as your final message. Do NOT write code.")
+PLAN_DIRECTIVE = """Write only the Markdown for issues.md. Use no tools, code or enclosing fences.
+Start with the first heading below. Replace the placeholders and increment the
+issue number for each additional issue. Write each field once per issue.
+
+## Issue #1: <title>
+Description: <scope and files>
+Acceptance criteria: <explicit R IDs and expected behavior>
+Dependencies: <none or earlier issue numbers prefixed with #>
+Test strategy: <automated checks for the listed criteria>
+Review: <standard or extended>
+
+Cover every R ID. Use Review: extended for public interfaces including CLI
+commands and options, authentication, authorization and data migrations.
+Use Review: standard otherwise."""
 
 PLAN_RETRY_DIRECTIVE = (
     "Your previous answer was rejected: it had no '## Issue #N: Title' "
     "headers. Output the plan document where EVERY issue begins with exactly "
     "'## Issue #N: Title' (N counting from 1). No priority sections, no '### 1.' "
-    "numbering, no code.")
+    "numbering, no code.\n" + PLAN_DIRECTIVE)
 
 FALLBACK_ISSUE = """## Issue #1: Review, verify and complete the project
 

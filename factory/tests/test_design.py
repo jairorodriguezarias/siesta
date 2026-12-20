@@ -155,6 +155,26 @@ class DesignGate(unittest.TestCase):
         ledger = json.loads((self.proj / '.siesta/design-review.json').read_text())
         self.assertEqual(ledger['repair_attempts'][0]['status'], 'failed')
         self.assertEqual(ledger['repair_attempts'][0]['response'], 'invalid repair')
+        self.assertIn('invalid JSON at line 1', ledger['block_reason'])
+        self.assertNotIn('invalid repair', ledger['block_reason'])
+
+    def test_failed_planner_process_cannot_apply_a_repair_or_trigger_a_reviewer_retry(self):
+        original = (self.proj / 'issues.md').read_text()
+
+        def answer(*args, **kwargs):
+            if kwargs['phase_name'] == 'design_review':
+                return finding('Clarify output.')
+            kwargs['call_info'].update(provider='ollama', model='repair-test', returncode=9)
+            return json.dumps({'version': 1, 'summary': 'Changed the output test.',
+                               'spec': (self.proj / 'spec.md').read_text(),
+                               'plan': original + 'Assert the exact output.\n'})
+
+        with patch.object(design, 'run_pi', side_effect=answer) as run, \
+             self.assertRaisesRegex(design.DesignReviewBlocked, 'design_repair.*repair-test.*exit status 9'):
+            design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 4)
+        self.assertEqual((self.proj / 'issues.md').read_text(), original)
+        self.assertFalse(repository.load_state(self.proj).get('design'))
 
     def test_unchanged_repair_cannot_start_another_review(self):
         proposal = json.dumps({'version': 1, 'summary': 'Already correct.',
@@ -369,6 +389,19 @@ class DesignGate(unittest.TestCase):
         self.assertEqual(list(issues), [1])
         self.assertEqual(repository.issue_review_level(issues[1]), 'extended')
 
+    def test_list_items_can_supply_real_checks_but_cannot_hide_invalid_dependencies(self):
+        plan = ('## Issue #1: Timer\nAcceptance criteria:\n- R1: Print elapsed seconds.\n'
+                '- Test strategy: Capture stdout and assert the value.\n'
+                '- **Dependencies:** none\nReview: extended\n')
+        self.assertEqual(list(design.validate_plan_coverage(SPEC, plan)), [1])
+        for invalid in (
+                plan.replace('Capture stdout and assert the value.', ''),
+                plan.replace('Test strategy: Capture stdout and assert the value.', '**Test strategy:**'),
+                plan.replace('none', '#1'),
+                plan + 'Dependencies: none\n'):
+            with self.subTest(plan=invalid), self.assertRaises(ValueError):
+                design.validate_plan_coverage(SPEC, invalid)
+
     def test_plan_rejects_self_forward_and_missing_dependencies(self):
         cases = (
             '## Issue #1: First\nR1\nTest strategy: assert output\nDependencies: #1\n'
@@ -414,6 +447,18 @@ class DesignGate(unittest.TestCase):
         self.assertEqual(calls[3][3]['agent'], 'planner')
         self.assertEqual(calls[3][3]['context_kind'], 'design_repair')
         self.assertTrue(calls[3][3]['isolated'])
+        metadata, documents = calls[3][1].split('\n\nJSON TO EDIT:\n')
+        repair_input = json.loads(metadata.splitlines()[-1])
+        template = json.loads(documents)
+        self.assertEqual(set(template), {'version', 'summary', 'spec', 'plan'})
+        self.assertEqual(template['version'], 2)
+        self.assertIsNone(template['spec'])
+        self.assertEqual(repair_input['specification'], initial_spec)
+        self.assertEqual(template['plan'], initial_plan)
+        self.assertIn('Leave spec null', calls[3][2])
+        self.assertEqual(repair_input['approved_intent'], 'A timer')
+        self.assertEqual(repair_input['blocking_findings'][0]['evidence'],
+                         'R1 needs a verifiable output test.')
         self.assertIn('Test output', calls[4][1])
         commit.assert_called_once_with(self.proj, 'Design documents repaired before implementation')
         self.assertEqual((self.proj / 'issues.md').read_text(), repaired_plan)
@@ -422,6 +467,34 @@ class DesignGate(unittest.TestCase):
         self.assertEqual(len(ledger['repairs']), 1)
         self.assertEqual(ledger['repairs'][0]['commit'], repository.checked_git(
             self.proj, 'rev-parse', 'HEAD').decode().strip())
+
+    def test_plan_only_repair_keeps_the_original_spec_and_requires_a_fresh_review(self):
+        spec = SPEC.rstrip()
+        (self.proj / 'spec.md').write_text(spec)
+        repository.commit(self.proj, 'Preserve a specification without a final newline')
+        before = (self.proj / 'issues.md').read_text()
+        after = before.replace('printed value', 'exact output in seconds')
+        answer = json.dumps({'version': 2, 'summary': 'Check the units.', 'spec': None, 'plan': after})
+        with patch.object(design, 'run_pi', side_effect=[finding('Check units'), PASS, PASS,
+                                                        answer, PASS, PASS, PASS]) as run:
+            design.review(self.proj, 'A timer')
+        self.assertEqual(run.call_count, 7)
+        self.assertEqual((self.proj / 'spec.md').read_bytes(), spec.encode())
+        self.assertEqual((self.proj / 'issues.md').read_text(), after)
+        self.assertEqual([r['status'] for r in self.shared_state()[1]['rounds']], ['repaired', 'clean'])
+        self.assertTrue(repository.load_state(self.proj).get('design'))
+
+    def test_plan_only_repair_still_requires_explicit_fields_and_valid_documents(self):
+        plan = (self.proj / 'issues.md').read_text()
+        base = {'version': 2, 'summary': 'Check the units.', 'plan': plan}
+        for proposal in (base, {**base, 'spec': None, 'version': 1},
+                         {**base, 'spec': None, 'version': True},
+                         {**base, 'spec': ''}, {**base, 'spec': False},
+                         {**base, 'spec': SPEC.replace('seconds', 'hours')},
+                         {**base, 'spec': None, 'plan': plan.replace('R1', 'R2')},
+                         {**base, 'spec': None, 'plan': None}):
+            with self.subTest(proposal=proposal), self.assertRaises(ValueError):
+                design._validate_repair(self.proj, SPEC, plan, json.dumps(proposal))
 
     def test_invalid_scope_repair_is_not_written_or_committed(self):
         initial_spec = (self.proj / 'spec.md').read_text()

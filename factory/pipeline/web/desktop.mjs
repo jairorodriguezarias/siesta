@@ -164,7 +164,7 @@ function renderRun(run) {
   const review = run.review;
   $("#review-status").textContent = review
     ? `Review ${review.policy} · round ${review.round} · ${review.status} · ${review.budget?.calls_used ?? 0}/${review.budget?.call_limit ?? "?"} calls · ${Math.floor((review.budget?.active_seconds ?? 0) / 60)}/${Math.floor((review.budget?.active_seconds_limit ?? 0) / 60)} active minutes${review.findings?.length ? ` · Blocking: ${review.findings.map((item) => item.id + " " + item.target).join("; ")}` : ""}`
-    : "Review starts after implementation.";
+    : "Design review follows planning.";
   const minutes = String(Math.floor(run.elapsed / 60)).padStart(2, "0");
   const seconds = String(Math.floor(run.elapsed % 60)).padStart(2, "0");
   $("#elapsed").textContent = `${minutes}:${seconds}`;
@@ -194,6 +194,10 @@ function renderRun(run) {
     : run.status === "complete"
       ? "Verified by the pipeline. Open the evidence and inspect your files."
       : `Not completed. Check the console and project evidence. Exit: ${run.returncode}.`;
+  if (run.status === "failed" && run.phase === "2b") {
+    $("#run-hint").textContent =
+      "Open design-review.md in Projects to check the failed review before resuming.";
+  }
   const noticeKey = `${run.id}:${run.status}:${run.input_id || ""}`;
   if (run.status !== "running" && noticeKey !== lastNotice) {
     lastNotice = noticeKey;
@@ -454,9 +458,11 @@ function inspectProject(project) {
     button.addEventListener("click", () => readDocument(project.name, name));
     $("#document-tabs").append(button);
   });
-  if (project.documents.length)
-    readDocument(project.name, project.documents[0]);
-  else $("#document-content").textContent = "No documents yet.";
+  if (project.documents.length) {
+    const designReport = ".siesta/design-review.md";
+    const showDesign = project.checkpoint === "phase-2" && project.documents.includes(designReport);
+    readDocument(project.name, showDesign ? designReport : project.documents[0]);
+  } else $("#document-content").textContent = "No documents yet.";
 }
 
 $("#edit-project-button").addEventListener("click", () => {

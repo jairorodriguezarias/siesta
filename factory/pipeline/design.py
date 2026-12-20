@@ -9,6 +9,10 @@ from pipeline.files import evidence_dir, source_files
 from pipeline.pi import ROLE, run_pi
 
 
+class DesignReviewBlocked(RuntimeError):
+    """A recorded design decision prevents implementation."""
+
+
 DESIGN_REVIEWERS = (
     ("design-comprehension-reviewer",
      "Check for omitted requirements, contradictions, ambiguity and untestable acceptance criteria."),
@@ -43,6 +47,12 @@ def requirements(spec: str) -> dict[str, str]:
     return result
 
 
+def _plan_fields(body: str, label: str) -> list[str]:
+    """Read a single-line field, including Markdown list items and bold labels."""
+    return re.findall(r"(?im)^[ \t]*(?:[-+*][ \t]+)?(?:\*\*)?" + re.escape(label)
+                      + r"[ \t]*:(?:\*\*)?[ \t]*(.*)$", body)
+
+
 def validate_plan_coverage(spec: str, plan: str, *,
                            completed: set[int] | None = None) -> dict[int, str]:
     """Require each acceptance ID to map to an issue with a concrete test strategy."""
@@ -57,7 +67,7 @@ def validate_plan_coverage(spec: str, plan: str, *,
             raise ValueError(f"Issue #{number} references unknown requirement(s): "
                              + ", ".join(sorted(unknown)))
         covered.update(identifiers)
-        if not re.search(r"(?im)^[ \t]*(?:\*\*)?Test strategy:(?:\*\*)?[ \t]*\S.*$", body):
+        if not any(value.strip() for value in _plan_fields(body, "Test strategy")):
             raise ValueError(f"Issue #{number} has no concrete test strategy")
 
     missing = set(criteria) - covered
@@ -68,8 +78,7 @@ def validate_plan_coverage(spec: str, plan: str, *,
     issue_numbers = set(issues)
     issue_order = {number: index for index, number in enumerate(issues)}
     for number, body in visible.items():
-        dependency_lines = re.findall(
-            r"(?im)^[ \t]*(?:\*\*)?Dependencies[ \t]*:(?:\*\*)?[ \t]*(.*)$", body)
+        dependency_lines = _plan_fields(body, "Dependencies")
         if len(dependency_lines) != 1:
             raise ValueError(f"Issue #{number} must declare a dependency line exactly once")
         for dependency_text in dependency_lines:
@@ -129,11 +138,13 @@ def _fingerprint(intent: str, spec: str, plan: str, proj: Path) -> str:
         "instructions": [design_session.DIRECTIVE, design_session.REVIEW_INSTRUCTION,
                          design_session.COMPLETED_INSTRUCTION,
                          design_session.REPAIR_INSTRUCTION, design_session.REPAIR_DIRECTIVE],
+        "retry_feedback": reviews.REPORT_FEEDBACK,
         "manifest": design_session.MANIFEST,
         "reviewers": DESIGN_REVIEWERS,
         "review_schema": sorted(reviews.REPORT_FIELDS),
         "finding_schema": sorted(reviews.FINDING_FIELDS),
-        "repair_schema": ["version", "summary", "spec", "plan"],
+        "repair_schema": {"fields": ["version", "summary", "spec", "plan"],
+                          "version": 2, "null_spec": "keep original"},
         "scope_rule": "acceptance criteria and completed issue bodies are immutable",
     }
     inputs = json.dumps([intent, spec, plan, routes, definitions, policy,
@@ -165,15 +176,24 @@ def _validate_repair(proj: Path, spec_before: str, plan_before: str,
                      answer: str) -> tuple[str, str, str]:
     if not isinstance(answer, str) or len(answer) > 512_000:
         raise ValueError("Design repair report is missing or oversized")
+    if not answer.strip():
+        raise ValueError("Design repair returned an empty response")
     try:
         value = json.loads(text.unwrap_fences(answer).strip(), object_pairs_hook=_unique_object)
-    except (json.JSONDecodeError, ValueError) as exc:
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Design repair returned invalid JSON at line {exc.lineno}, column {exc.colno}") from exc
+    except (ValueError, RecursionError) as exc:
         raise ValueError("Design repair report is not unique-key JSON") from exc
     if not isinstance(value, dict) or set(value) != {"version", "summary", "spec", "plan"}:
         raise ValueError("Design repair needs version, summary, spec and plan")
-    if type(value["version"]) is not int or value["version"] != 1:
+    if type(value["version"]) is not int or value["version"] not in (1, 2):
         raise ValueError("Unsupported design repair version")
     summary, spec_after, plan_after = value["summary"], value["spec"], value["plan"]
+    # Version 1 always returns both documents. Version 2 can explicitly keep
+    # the existing specification when only the plan needs to change.
+    keep_spec = value["version"] == 2 and spec_after is None
+    if keep_spec:
+        spec_after = spec_before
     if not isinstance(summary, str) or not summary.strip() or len(summary) > 8000:
         raise ValueError("Design repair needs a short change summary")
     if (not isinstance(spec_after, str) or not spec_after.strip()
@@ -191,7 +211,7 @@ def _validate_repair(proj: Path, spec_before: str, plan_before: str,
                 or repository.issue_digest(candidate_issues[number]) !=
                 repository.issue_digest(original_issues[number])):
             raise ValueError(f"Design repair changed completed Issue #{number}")
-    if not spec_after.endswith("\n"):
+    if not keep_spec and not spec_after.endswith("\n"):
         spec_after += "\n"
     if not plan_after.endswith("\n"):
         plan_after += "\n"
